@@ -1,0 +1,9 @@
+const {start}=require('./t.js');const D=process.argv[2]||'';(async()=>{
+ const x=await start({dark:!!D,w:360,h:700});const {p,shot}=x;await p.waitForTimeout(250);await shot('b0'+D);await p.waitForSelector('#boot .opts:not([hidden]) button',{timeout:20000}).catch(async()=>{for(let i=0;i<8;i++){await p.locator('#boot .dlg').tap().catch(()=>{});await p.waitForTimeout(80)}});
+ for(let i=0;i<8;i++){if(await p.locator('#boot .opts:not([hidden]) button').count())break;await p.locator('#boot .dlg').tap();await p.waitForTimeout(100)}await shot('b1'+D);
+ const nx=async n=>{await p.locator('#boot .opts button').nth(n).tap();await p.waitForTimeout(100);for(let i=0;i<8;i++){if(await p.locator('#boot .opts:not([hidden]) button').count())break;await p.locator('#boot .dlg').tap();await p.waitForTimeout(80)}};
+ await nx(0);await shot('b2'+D);await nx(0);await nx(0);await p.locator('#boot .opts button').nth(0).tap();await p.waitForTimeout(700);console.log('开场后进教程',await p.evaluate(()=>Coach.on()));await p.locator('[data-co=x]').tap();
+ await p.evaluate(()=>ACT.apiTour());await p.waitForTimeout(900);await shot('b3'+D);let n=0,ov=[];while(await p.evaluate(()=>Coach.on())&&n<30){await p.waitForTimeout(260);const q=await p.evaluate(()=>{const r=document.querySelector('#coach .ring'),s=document.querySelector('#coach .say').getBoundingClientRect(),a=r.getBoundingClientRect();return r.hidden?0:[a.top,a.bottom,s.top,s.bottom].map(Math.round)});if(q&&q[0]<q[3]-2&&q[1]>q[2]+12)ov.push(n+':'+q);if([3,5,11].includes(n))await shot('b4_'+n+D);await p.locator('[data-co=n]').tap();n++}
+ console.log('API 教程步数',n,'挡住',ov,'回到',await p.evaluate(()=>[tab,stack.length,Store.get('prog','apiTour')]));
+ await p.evaluate(()=>{openOver(barH('x')+'<div class="body"></div>');praise('连对 5 个。……有点厉害。')});await p.waitForTimeout(250);await shot('b5'+D);
+ console.log(x.errs.filter(e=>!/404/.test(e)));await x.b.close()})().catch(e=>{console.error(e);process.exit(1)});

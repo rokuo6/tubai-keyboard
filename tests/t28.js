@@ -1,0 +1,8 @@
+const {start}=require('./t.js');(async()=>{const x=await start({skip:1});const {p}=x;const ok=(n,v)=>{console.log(v?'ok':'坏',n);if(!v)process.exitCode=1};await p.waitForSelector('#boot',{state:'detached'});
+ const keys=()=>p.evaluate(()=>new Promise(r=>{const q=indexedDB.open('tubai-voice',1);q.onsuccess=()=>{const g=q.result.transaction('p').objectStore('p').getAllKeys();g.onsuccess=()=>{r(g.result);q.result.close()}}}));
+ await p.evaluate(()=>{setCfg('voice','47');openBooks()});await p.waitForSelector('[data-a=dl][data-v="4"]');console.log(await p.$$eval('.in2',l=>l.map(e=>e.textContent)));
+ await p.locator('[data-a=dl][data-v="4"]').tap();await p.waitForFunction(()=>/已下载/.test(document.querySelector('[data-a=dl][data-v="4"]')?.textContent||''),null,{timeout:20000});const a=await keys();ok('下载 N4，存了 '+a.length+' 包 '+a[0],a.length>5&&/@[0-9a-f]{6}$/.test(a[0]));
+ await p.evaluate(()=>new Promise(r=>{const q=indexedDB.open('tubai-voice',1);q.onsuccess=()=>{const t=q.result.transaction('p','readwrite');t.objectStore('p').put(new ArrayBuffer(9),'3-0@653088');t.oncomplete=()=>{q.result.close();r()}}}));
+ await p.reload();await p.waitForSelector('#boot',{state:'detached'});await p.waitForTimeout(500);const b=await keys();ok('重开后旧包没了，新的还在',b.length===a.length&&!b.some(k=>/653088/.test(k)));
+ const w=await p.evaluate(async()=>{const l=[];for(const lv of[3,2,1])for(const k of(await keysOf(lv)).slice(0,400)){const i=(await eng('infos',[k]))[0];for(const v of['3','47','16','8'])if(i&&!Voice.has(v,i.id))l.push(v+k)}return l});ok('N2 N1 的词都有录音 '+w.slice(0,5),!w.length);
+ console.log(x.errs);if(x.errs.length)process.exitCode=1;await x.b.close()})().catch(e=>{console.error(e);process.exit(1)});

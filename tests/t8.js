@@ -1,0 +1,3 @@
+const {start}=require('./t.js');(async()=>{const x=await start({skip:1,w:+(process.argv[2]||390),h:+(process.argv[3]||780)});const {p,shot}=x,T=process.argv[2]||'';await p.waitForSelector('#boot',{state:'detached'});await p.evaluate(()=>Eng.stage('all'));
+await p.evaluate(()=>openWord('食べる|たべる'));await p.waitForTimeout(500);await shot('90w'+T);await p.evaluate(()=>openWord('留学生|りゅうがくせい','mem'));await p.waitForTimeout(500);await shot('91w'+T);await p.evaluate(()=>{while(stack.length)closeTop(true)});
+await p.locator('.wsl').tap();await p.waitForTimeout(400);await shot('92s'+T);console.log(x.errs.filter(e=>!/404/.test(e)));await x.b.close()})().catch(e=>{console.error(e);process.exit(1)});

@@ -1,0 +1,10 @@
+# 签名文件绝对不能传上来
+android/keys/
+*.jks
+*.keystore
+password*.txt
+*.apk
+*.idsig
+android/out/
+web/voice/*.mp3
+__pycache__/

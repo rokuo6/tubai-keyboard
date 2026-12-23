@@ -1,0 +1,11 @@
+const fs=require('fs');const E=require('/home/user/kana-ime/web/engine.js');
+(async()=>{let m0=process.memoryUsage().heapUsed;const t0=performance.now();await E.boot(async f=>fs.readFileSync('/home/user/kana-ime/web/data/'+f,'utf8'),()=>{});console.log('载入',(performance.now()-t0).toFixed(0)+'ms');
+ const T=s=>{const a=performance.now();const r=E.API.zh(s);return(performance.now()-a).toFixed(0)+'ms'};
+ for(const s of ['woyaoquxuexiaoshangkeranhouhuijiachifankandianshishuijiao','zzzzzzzzzzzz','sssssssssssssssssssssssss','wyqxxskrhhjcfkdssj','qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq','964924926469874293648464','9999999999999999','hhhhhhhhhhhhhhhhhhhhhhh',"x'h'n",'wxihuan\'ni'])console.log(s,T(s),T(s),T(s),E.API.zh(s).c.slice(0,4).map(c=>c.t).join(' '));
+ const p=(s,o)=>console.log(JSON.stringify(o||''),s,'→',E.API.zh(s,o).pre,'|',E.API.zh(s,o).c.slice(0,9).map(c=>c.t+(c.q<s.length?'·':'')).join(' '));
+ console.log('九键');for(const s of ['9494','99482664','9946','74366373446','64426','96636','9','6','69436','298','564362'])p(s);
+ console.log('双拼');for(const s of ['wo','woxihrni','w','wxihr','uumeuihz','nihc','vsgo','bu'])p(s,{m:'sp'});
+ E.API.fuzzy({on:1});console.log('模糊音');for(const s of ['wxifanli','sengrikuaile','zidao','lihao','wxhl','xin'])p(s);E.API.fuzzy({on:0});
+ console.log('记住新词');const c=E.API.zh('okun').c;console.log(c.slice(0,5).map(x=>x.t));
+ console.log(E.API.learnWord({L:'zh',raw:'lbn',t:'萝卜泥',seg:[{s:'萝卜',r:"l'b"},{s:'泥',r:'n'}],multi:1}),E.API.zh('lbn').c.slice(0,5).map(x=>x.t),E.API.zh('wxihuanlbn').c.slice(0,3).map(x=>x.t),E.API.zh('wslbn').c.slice(0,3).map(x=>x.t));
+})();

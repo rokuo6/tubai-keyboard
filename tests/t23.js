@@ -1,0 +1,25 @@
+/* AI 面板：node t23.js [d] [w] [h] */
+const {start}=require('./t.js');const [,,d,w,h]=process.argv;const T=d==='d'?'d':'l';
+(async()=>{const x=await start({skip:1,mock:1,hash:'#type',dark:d==='d',w:+w||390,h:+h||780});const {p,shot}=x;const k=s=>p.locator('#aibox '+s);
+ const ok=(n,v)=>{console.log(v?'ok':'坏',n);if(!v)process.exitCode=1};
+ await p.waitForSelector('#boot',{state:'detached'});await p.evaluate(()=>Eng.stage('all'));
+ await p.evaluate(()=>{const n=$('#note');n.value='😀😭🔥💦 前に打った文';n.dispatchEvent(new Event('input'))});
+ await p.locator('#kb [data-p=ai]').tap();await p.waitForTimeout(250);await shot('ai1'+T);
+ const fit=await p.evaluate(()=>{const a=$('#aibox').getBoundingClientRect(),b=$('#ais').getBoundingClientRect(),z=$('.ak');return[a.top>=0,b.bottom<=a.bottom+1,z.scrollHeight<=z.clientHeight+1,b.bottom<=$('#kb .kin').getBoundingClientRect().top+1]});ok('三步都看得见 '+fit,fit.every(Boolean));
+ ok('没有自动读输入框',await k('#aiq').inputValue()==='');
+ await k('[data-ai=send]').tap();await p.waitForTimeout(80);ok('空着不会发',!(await p.evaluate(()=>window.__ask)));
+ await p.evaluate(()=>{const q=$('#aiq');q.focus();const t=new DataTransfer();t.setData('text/plain','了解です🙏 また連絡しますね');q.dispatchEvent(new ClipboardEvent('paste',{clipboardData:t,bubbles:true,cancelable:true}));if(!q.value){q.value='了解です🙏 また連絡しますね';q.dispatchEvent(new Event('input',{bubbles:true}))}});
+ await k('[data-ai=pre][data-v=reply]').tap();ok('发送键写着「'+await k('#ais').textContent()+'」',/怎么回/.test(await k('#ais').textContent()));await shot('ai2'+T);
+ await k('#ais').tap();await p.waitForTimeout(700);await shot('ai3'+T);
+ const m=await p.evaluate(()=>__ask.at(-1).content);ok('只发了贴的话 '+m.replace(/\n/g,'/'),m.includes('了解です')&&!m.includes('前に打った文')&&!m.includes('🔥'));
+ ok('回答时键盘收起',!(await p.locator('#kb .kin').isVisible()));
+ await k('#aix').tap();await p.waitForTimeout(150);ok('接着问，键盘回来',await p.locator('#kb .kin').isVisible());await shot('ai4'+T);
+ await p.evaluate(()=>KB.setLang('ja'));await x.typ('naze');await p.locator('#kb [data-k=en]').tap();await p.locator('#kb [data-k=en]').tap();await p.waitForTimeout(500);
+ ok('回车发出追问',await p.evaluate(()=>__ask.length===4&&__ask.at(-1).content==='なぜ'));
+ await k('.ln [data-ai=ins]').first().tap();await p.waitForTimeout(150);const n=await x.note();ok('放进输入框 '+n,n.includes('伺います')&&n.includes('前に打った文')&&await p.locator('#aibox').isHidden());
+ await p.locator('#kb [data-p=ai]').tap();ok('再打开是新的一页',await k('#aiq').inputValue()==='');await k('[data-ai=last]').tap();ok('能看上次的回答',await k('.ln').count()>1);await k('[data-ai=new]').tap();
+ await k('[data-ai=grab]').tap();ok('按了才用输入框里的字',(await k('#aiq').inputValue()).includes('前に打った文'));await k('[data-ai=pre][data-v=fix]').tap();await k('#ais').tap();await p.waitForTimeout(500);ok('改自然可以替换',(await k('.ln [data-ai=ins]').first().textContent())==='替换');
+ await k('.ln [data-ai=ins]').first().tap();await p.waitForTimeout(120);ok('换掉了 '+await x.note(),await x.note()==='明日、伺います。');
+ await p.locator('#kb [data-p=ai]').tap();await p.locator('#aix').tap();await p.waitForTimeout(100);await p.evaluate(()=>KB.setLang('zh'));await x.typ('limaoma');await p.waitForTimeout(150);await p.locator('.cand [data-c="0"]').tap();await p.waitForTimeout(150);ok('自己写：'+await k('#ais').textContent()+' '+await k('#aix').inputValue(),/我写的/.test(await k('#ais').textContent())&&await k('.ap .on').count()===0);await shot('ai5'+T);
+ await k('#ais').tap();await p.waitForTimeout(400);ok('自己的问题发出去了',/[一-龯]/.test(await p.evaluate(()=>__ask.at(-1).content)));await k('[data-ai=close]').tap();ok('关掉后键盘在',await p.locator('#kb .kin').isVisible());
+ console.log(x.errs);if(x.errs.length)process.exitCode=1;await x.b.close()})().catch(e=>{console.error(e);process.exit(1)});
