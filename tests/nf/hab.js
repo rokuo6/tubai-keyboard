@@ -1,0 +1,9 @@
+/* 各种平常的打法：加了「按偏了也认」以后，第一个候选有没有被改掉 */
+const {E,up}=require('./z.js');const fs=require('fs');up().then(()=>{
+  let S=[];for(const l of fs.readFileSync('/home/user/kana-ime/tools/zh_chat.txt','utf8').split('\n'))if(/^[AB] /.test(l))S.push(...l.slice(2).split(' ').filter(w=>[...w].length>1));
+  S=S.map(t=>E.fullPY([{s:t,r:''}])).filter(Boolean);const T={},end=Date.now()+45000;
+  const go=(k,L,r)=>{if(!r||r.length<2||Date.now()>end)return;const o=T[k]||(T[k]={n:0,b:0,x:[]});o.n++;const a=E.API[L](r,{noslip:1}).c[0]?.t,b=E.API[L](r,{}).c[0]?.t;if(a!==b){o.b++;if(o.x.length<14)o.x.push(r+':'+a+'→'+b)}};
+  S.forEach((p,i)=>{if(i%2)return;go('全首字母','zh',p.map(y=>y[0]).join(''));go('最后一个首字母','zh',p.map((y,j)=>j===p.length-1?y[0]:y).join(''));if(p.length>2){go('中间一个首字母','zh',p.map((y,j)=>j===1?y[0]:y).join(''));go('后两个首字母','zh',p.map((y,j)=>j>=p.length-2?y[0]:y).join(''));go('第一个首字母','zh',p.map((y,j)=>j===0?y[0]:y).join(''))}const f=p.join('');go('打到一半','zh',f.slice(0,2+(i*7)%Math.max(1,f.length-2)))});
+  E.D.deck.filter((d,i)=>i%5===0).forEach((d,i)=>{if(!/^[ぁ-んー]+$/.test(d.r))return;const r=E.howToType(d.r).map(x=>x.t).join('');go('日语 打到一半','ja',r.slice(0,2+(i*5)%Math.max(1,r.length-1)));const kj=[...d.w].filter(c=>/[\u4e00-\u9fff]/.test(c)),py=kj.map(c=>E.D.kanji.get(c)?.py[0]);if(kj.length&&py.every(Boolean)){const t=d.w.replace(/[\u4e00-\u9fff]+/g,m=>[...m].map(c=>E.D.kanji.get(c).py[0]).join('')).replace(/[ぁ-ん]+/g,m=>E.howToType(m).map(x=>x.t).join(''));if(/^[a-z]+$/.test(t))go('日语里打中文','ja',t)}});
+  for(const w of 'line ok iphone youtube twitter google amazon apple baby love game wifi app hello yes no please thank you sorry omg lol school test pdf vip dj cd tv pc'.split(' '))go('英文词',Math.random()<2?'ja':'zh',w),go('英文词 中文','zh',w);
+  for(const k in T)console.log(k,T[k].n,'次，被改',T[k].b,(100*T[k].b/T[k].n).toFixed(1)+'%',T[k].x.join(' '))});

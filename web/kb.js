@@ -45,7 +45,7 @@ const KB=(()=>{
     }
     if(lang==='zh'&&mode()==='9'){
       const t=([s,d,n])=>n?fk('c:\'',n,{}):`<button class="k" data-k="c:${d}" data-s="${d}" aria-label="${s}" style="font-size:17px"><small>${d}</small>${s.toUpperCase()}</button>`;
-      return`<div class="kr">${fk('t:，','，',{f:.7})}${T9.slice(0,3).map(t).join('')}${fk('del','删除',{f:.9,h:ic('del')})}</div><div class="kr">${fk('t:。','。',{f:.7})}${T9.slice(3,6).map(t).join('')}${fk('clr','重输',{f:.9})}</div><div class="kr">${fk('t:？','？',{f:.7})}${T9.slice(6).map(t).join('')}${fk('p:sym','符号',{f:.9})}</div>`+bottom();
+      return`<div class="rdc" aria-label="读音" hidden></div><div class="kr">${fk('t:，','，',{f:.7})}${T9.slice(0,3).map(t).join('')}${fk('del','删除',{f:.9,h:ic('del')})}</div><div class="kr">${fk('t:。','。',{f:.7})}${T9.slice(3,6).map(t).join('')}${fk('clr','重输',{f:.9})}</div><div class="kr">${fk('t:？','？',{f:.7})}${T9.slice(6).map(t).join('')}${fk('p:sym','符号',{f:.9})}</div>`+bottom();
     }
     const sm=lang==='ja'&&cfg('small')?`<div class="kr s">${[...'っゃゅょん'].map(c=>`<button class="k j" data-k="c:${c}" style="font-size:18px" aria-label="小假名${c}">${c}</button>`).join('')}</div>`:'';
     const left=lang==='ja'?fk('sm','小',{f:1.45,n:'变成小假名'}):lang==='zh'?(mode()==='26'?fk("c:'",'分词',{f:1.45}):fk('p:sym','符号',{f:1.45})):fk('sh','大写',{f:1.45,h:ic('shift'),c:shift?'on1':''});
@@ -70,8 +70,8 @@ const KB=(()=>{
   /* 换键盘：只换下面的键，上面的释义条不动，不会闪 */
   function swap(){el.style.setProperty('--kh',cfg('kh')+'px');if(!$('.body1',el))return draw();drawTop();drawBody()}
   function drawBody(){
-    const b=$('.body1',el);if(!b)return;const tall=TALL.includes(panel),wd=panel==='words',so=cfg('strip')&&!quiz&&!sec();$('.strip',el).style.display=so&&!tall?'':'none';$('.top1',el).style.display=tall||wd?'none':'';const bh=(cfg('kh')+8)*(lang==='ja'&&mode()==='9'?5:4)+(lang==='ja'&&mode()==='26'&&cfg('small')?42:0)+8;
-    if(panel&&panel!=='num'){b.innerHTML=`<div style="height:${bh+(tall?62+(so?58:0):wd?62:0)}px;display:flex;flex-direction:column"></div>`;panelH(b.firstChild);return}
+    const b=$('.body1',el);if(!b)return;KP=null;el.classList.toggle('rdon',slipOn());const TH=slipOn()?74:62;const tall=TALL.includes(panel),wd=panel==='words',so=cfg('strip')&&!quiz&&!sec();$('.strip',el).style.display=so&&!tall?'':'none';$('.top1',el).style.display=tall||wd?'none':'';const bh=(cfg('kh')+8)*(lang==='ja'&&mode()==='9'?5:4)+(lang==='ja'&&mode()==='26'&&cfg('small')?42:0)+8;
+    if(panel&&panel!=='num'){b.innerHTML=`<div style="height:${bh+(tall?TH+(so?58:0):wd?TH:0)}px;display:flex;flex-direction:column"></div>`;panelH(b.firstChild);return}
     b.innerHTML=`<div class="keys">${keysH()}</div>`;if(mode()==='hw')inkInit();
   }
   const kbar=(t='')=>`<div class="kr kbar">${fk('p:','返回',{f:1.6})}${t}${fk('sp','空格',{f:3,h:ic('sp')})}${fk('del','删除',{f:1.6,h:ic('del')})}${fk('en','回车',{f:1.6,c:'en',h:entH()})}</div>`;
@@ -103,10 +103,13 @@ const KB=(()=>{
   /* 候选 */
   const candList=()=>res?res.x:raw?[]:nxt;
   const candH=from=>candList().slice(from,from?undefined:panel==='cand'?120:40).map((c,i)=>{const f=cfg('furi')&&!quiz&&c.ruby&&c.ruby.some(x=>x[1]);return`<button data-c="${i+from}"${c.L?` lang="${c.L}"`:''} class="${c.tag==='fix'?'fix':c.tag==='bad'?'bad':''}">${f?rubyH(c.ruby):c.tag==='bad'?`<span>${spellDiff(c.t,(res.x.find(x=>x.tag==='fix')||{}).t)}</span>`:E(c.x==='phr'?(c.t.length>10?c.t.slice(0,10)+'…':c.t):c.t)}${c.rest?`<small>${E(mode()==='sk'?[...c.rest.slice(0,4)].map(x=>BH[x]).join('')+(c.rest.length>4?'…':''):c.rest)}</small>`:''}</button>`}).join('');
+  const rdL=()=>slipOn()&&res&&res.rd||[];
+  /* 九键：左边那一列换成读音 */
+  function drawRd(){const b=$('.rdc',el);if(!b)return;const l=raw&&!quiz&&res&&res.rd||[];b.hidden=!l.length;b.innerHTML=l.map((x,i)=>`<button data-p="rd" data-v="${i}" lang="en">${E(x[0])}</button>`).join('');b.scrollTop=0}
   function drawTop(){
-    const t=$('.top1',el);if(!t)return;const pre=!raw||raw===INK?'':lang==='zh'&&mode()==='sk'?[...raw].map(c=>BH[c]||c).join(''):res&&res.pre||raw;
+    const t=$('.top1',el);if(!t)return;drawRd();const pre=!raw||raw===INK?'':lang==='zh'&&mode()==='sk'?[...raw].map(c=>BH[c]||c).join(''):res&&res.pre||raw;
     if(sec()&&!raw){t.innerHTML='<div class="tool"><span class="sm" style="flex:1;padding:12px 14px">密码框，打的字不会记下来</span><button class="x" data-p="hide" aria-label="收起键盘">'+ic('down')+'</button></div>';return}
-    if(raw){t.innerHTML=`<div class="candw">${pre?`<div class="pre" lang="ja"><bdi>${E(pre)}</bdi></div>`:''}<div class="cand" lang="${lang}">${candH(0)||(res&&res.wait?'<span class="sm" style="padding:0 12px 8px">词库还在载入，马上就认</span>':'')}</div><button class="x" data-p="cand" aria-label="展开候选">${ic(panel==='cand'?'up':'down')}</button></div>`;return}
+    if(raw){t.innerHTML=`<div class="candw">${pre?`<div class="pre" lang="ja"><bdi>${E(pre)}</bdi></div>`:''}${rdL().length?`<div class="rds" aria-label="读音">${rdL().map((x,i)=>`<button data-p="rd" data-v="${i}" lang="${lang==='ja'?'ja':'en'}">${E(x[0].replace(/'/g,' '))}</button>`).join('')}</div>`:''}<div class="cand" lang="${lang}">${candH(0)}${res&&res.wait?`<span class="sm" style="padding:0 12px 8px;white-space:nowrap">词典还在载入${raw===INK?'，马上就认':''}…</span>`:''}</div><button class="x" data-p="cand" aria-label="展开候选">${ic(panel==='cand'?'up':'down')}</button></div>`;return}
     if(nxt.length&&!quiz){t.innerHTML=`<div class="candw nx"><div class="pre"><bdi>接下来</bdi></div><div class="cand" lang="en">${candH(0)}</div><button class="x" data-p="nx" aria-label="关掉，回到工具栏">${ic('x')}</button></div>`;return}
     t.innerHTML=quiz?`<div class="tool"><span class="sm" style="flex:1;padding:12px 14px">${quiz==='en'?'考拼写，这里不会帮你改，也不能用中文打':'考拼读，这里不能用中文打'}</span></div>`:`<div class="tool">${cfg('tools').map(k=>`<button data-p="go" data-v="${k}">${k==='edit'?'编辑':k==='kana'?'五十音':TOOLS[k]}</button>`).join('')}<button class="x" data-p="hide" aria-label="收起键盘">${ic('down')}</button></div>`;
   }
@@ -128,14 +131,25 @@ const KB=(()=>{
 
   /* ---------- 转换 ---------- */
   let zhT=0;
+  /* 猜「按偏了」要多算一会儿。算得快就一次出齐；手机慢（slMs 大）就先出平常的候选，手停一下再补上 */
+  let slMs=0,flight=null,slT=0;
+  const fly=async f=>{const t=performance.now();const p=f();flight=p.catch(()=>{});const me=flight;try{return await p}finally{if(flight===me)flight=null;fly.ms=performance.now()-t}};
   async function update(){
-    const my=++no;if(panel&&panel!=='cand'&&raw)panel='';
+    clearTimeout(slT);const my=++no;if(panel&&panel!=='cand'&&raw)panel='';
     if(raw)nxt=[];
     if(!raw){res=null;if(panel==='cand')panel='';drawTop();if(panel===''&&!$('.keys',el))drawBody();emit('raw','');return}
-    const L=lang,nd=raw===INK?'mix':{zh:'zh',ja:'mix',en:'all'}[L];if((L==='zh'||ime||raw===INK)&&!Eng.ready(nd)){res=raw===INK?{pre:'',x:[],wait:1}:{pre:raw,x:[{t:raw,q:raw.length,seg:[],tag:'raw'}]};drawTop();await Eng.stage(nd);if(my!==no)return}
+    const L=lang,nd=raw===INK?'mix':{zh:'zh',ja:'ja',en:'all'}[L];if((L==='zh'||ime||raw===INK)&&!Eng.ready(nd)){res=raw===INK?{pre:'',x:[],wait:1}:{pre:raw,x:[{t:raw,q:raw.length,seg:[],tag:'raw'}],wait:1};drawTop();
+      /* 词典还没好，先把假名给出来，不用干等 */if(L==='ja')eng('kana',raw).then(k=>{if(my===no&&res&&res.wait&&k&&k!==raw){res={pre:k,kana:k,x:[{t:k,q:raw.length,seg:[],tag:'raw'},...res.x],wait:1};drawTop()}}).catch(()=>{});
+      await Eng.stage(nd);if(my!==no)return}
     const M=mode(),wb=L==='zh'&&M==='wb';if(L==='zh'&&(wb||M==='sk')&&!await codeReady(M))return;if(my!==no)return;
-    let r;try{r=raw===INK?await read():await eng(L,wb?raw.slice(0,4):raw,quiz?{pure:1}:L==='zh'?{m:M}:undefined)}catch(e){r={pre:raw,c:raw===INK?[]:[{t:raw,q:raw.length,seg:[]}]}}
+    /* 打得比算得快：等手上这个算完，中间过时的就不算了 */
+    while(flight){await flight;if(my!==no)return}
+    const near=slipOn()?tapsOf().map(a=>a&&a.l):null,two=near&&slMs>45,o=quiz?{pure:1}:L==='zh'?{m:M}:{};
+    let r;try{r=raw===INK?await read():await fly(()=>eng(L,wb?raw.slice(0,4):raw,quiz?o:near&&!two?{...o,near}:{...o,noslip:1}));if(near&&!two&&raw!==INK&&raw.length>3)slMs=slMs*.8+fly.ms*.2}catch(e){r={pre:raw,c:raw===INK?[]:[{t:raw,q:raw.length,seg:[]}]}}
     if(my!==no)return;
+    if(two){r.rd=res&&res.rd||[];r.old=1;slT=setTimeout(async()=>{if(my!==no)return;let q;try{q=await fly(()=>eng(L,raw,{...o,near}))}catch(e){return}slMs=slMs*.8+fly.ms*.2;if(my===no)fill(q)},Math.min(180,slMs))}
+    await fill(r);
+    async function fill(r){
     /* 手指正按在候选上，先别换掉它，不然这一下就点空了 */
     while(lpS&&lpS.b){await new Promise(f=>setTimeout(f,40));if(my!==no)return}
     const x=r.c.slice();
@@ -145,11 +159,12 @@ const KB=(()=>{
       const p=phrases().filter(([,p])=>p.k&&p.k===raw.toLowerCase());if(p.length)x.splice(Math.min(1,x.length),0,...p.map(([,p])=>({t:p.x,q:raw.length,x:'phr',seg:[]})));
       if(cfg('emo')&&emoIdx&&x[0]){const e=emoIdx.get(x[0].t)||(r.kana&&r.kana.length>1&&emoIdx.get(r.kana));if(e)x.splice(Math.min(3,x.length),0,{t:e,q:raw.length,x:'emoji',seg:[]})}
     }
-    res={pre:r.pre,kana:r.kana,full:r.full,x};drawTop();
+    res={pre:r.pre,kana:r.kana,full:r.full,x,rd:quiz?[]:r.rd,old:r.old};drawTop();
     if(panel==='cand'){const g=$('.grid',el);if(g)g.innerHTML=candH(0)}else if(!$('.keys',el))drawBody();
     emit('raw',raw);
     if(quiz||!cfg('strip'))return;
     if(raw===INK)inkL=x[0]&&x[0].L||'';clearTimeout(zhT);zhT=setTimeout(()=>stripFor(x[0],my),L==='ja'?0:90);
+    }
   }
   async function stripFor(c,my,mark){
     if(!c||!c.seg)return;let w=[],at;const L=c.L||lang;
@@ -165,7 +180,7 @@ const KB=(()=>{
     const c=candList()[i];if(!c)return;const M=mode(),L=c.L||lang,all=lang==='zh'&&res&&res.full||raw,whole=c.q>=raw.length,ink=raw===INK,code=lang==='zh'&&(M==='wb'||M==='sk');
     if(c.L&&L!=='en')unspace();put(c.t);emit('commit',{t:c.t,c,raw:all});if(c.L)inkL=L;
     if(!parts)parts={raw:all,t:'',seg:[]};parts.t+=c.t;parts.seg.push(...(c.seg||[]));
-    const was=raw;raw=whole?'':raw.slice(c.q);nxt=[];
+    if(!ink)learnAim(c);const was=raw;raw=whole?'':raw.slice(c.q);nxt=[];
     if(ink)inkClear();
     if(c.x!=='phr'&&c.x!=='emoji'&&!quiz&&!ink&&!priv()){
       const ks=L==='ja'?c.seg.map(g=>g.r+'|'+g.s):[L==='zh'?'z|'+c.t:'e|'+c.t.toLowerCase()];
@@ -223,10 +238,13 @@ const KB=(()=>{
     const v=/(^|[^a-z]|[aiueo])([aiueo])$/.exec(raw);if(v){raw=raw.slice(0,-1)+{a:'ぁ',i:'ぃ',u:'ぅ',e:'ぇ',o:'ぉ'}[v[2]];update();return}
     toast('这个假名没有小的');
   }
+  /* 等手写认完再做。最多等三秒；认完以后要先让候选画出来，所以隔一拍。
+     千万不能认完马上又去等：那样会一直转圈，整个键盘就卡死了 */
+  const waitKey=f=>{const p=reading;let done=false;const go=()=>{if(done)return;done=true;if(reading===p)reading=null;f()};p.then(()=>setTimeout(go,0),()=>setTimeout(go,0));setTimeout(go,3000)};
   function key(k,alt){
     const i=k.indexOf(':'),a=i<0?k:k.slice(0,i),v=i<0?'':k.slice(i+1);
     /* 刚写完还没认出来就按了别的键：等一下 */
-    if(raw===INK&&reading&&a!=='del'&&a!=='un'){reading.then(()=>key(k,alt));return}
+    if(raw===INK&&reading&&a!=='del'&&a!=='un'){waitKey(()=>key(k,alt));return}
     emit('key',k);if(a!=='c'&&a!=='sh')noNext();
     /* 英文选完词会自动空一格，后面紧跟标点就把那一格收回来 */
     const gap=t=>{if(LG()==='en'&&(inkOn()?/^[,.!?;:)，。？！、]$/:/^[,.!?;:)]$/).test(t))unspace()};
@@ -235,7 +253,7 @@ const KB=(()=>{
       if(v==="'"&&!raw)return;let c=shift&&lang==='en'?v.toUpperCase():v;
       if(sec()){put(c);if(shift===1){shift=0;drawBody()}return}
       if(/[ゃゅょ]/.test(v)&&/[kgsztdnhbpmrj]$/.test(raw))c=(raw.endsWith('j')?'':'y')+{ゃ:'a',ゅ:'u',ょ:'o'}[v];
-      if(!raw){dirty=false;parts=null}raw+=c;if(shift===1){shift=0;drawBody()}update();
+      if(!raw){dirty=false;parts=null}const ps=tapsOf().slice();for(const x of c)ps.push(c.length===1?tapN:null);raw+=c;tp={r:raw,n:ps};if(shift===1){shift=0;drawBody()}update();
     }else if(a==='del')del();
     else if(a==='sm')small();
     else if(a==='sh'){shift=(shift+1)%3;drawBody();if(shift===2)toast('大写锁定',700)}
@@ -263,7 +281,8 @@ const KB=(()=>{
   /* 码表用到才载入 */
   let codeMsg=0;
   async function codeReady(k){try{if(await eng('hasCode',k))return true;await eng('loadCode',k);return true}catch(e){if(Date.now()-codeMsg>4000){codeMsg=Date.now();toast('码表没有载入成功，检查一下网络')}return false}}
-  function del(){noNext();if(panel==='calc')return Calc.del();if(raw===INK){inkClear();raw='';parts=null;update();return}if(raw){dirty=true;raw=raw.slice(0,-1);if(!raw)parts=null;update();return}if(!T)return;const a=T.selectionStart,b=T.selectionEnd;if(a!==b)T.setRangeText('',a,b,'end');else if(a>0){const c=[...new Intl.Segmenter().segment(T.value.slice(0,a))].pop().segment.length;T.setRangeText('',a-c,a,'end')}else{if(T.back)T.back();return}T.dispatchEvent(new InputEvent('input',{bubbles:true}))}
+  function del(){noNext();if(panel==='calc')return Calc.del();if(raw===INK){inkClear();raw='';parts=null;update();return}if(raw){dirty=true;/* 九键点选过的读音，先变回数字 */const cut=lang==='zh'&&mode()==='9'&&/([a-z]+)'?$/.exec(raw);raw=cut?raw.slice(0,cut.index)+[...cut[1]].map(D9).join(''):raw.slice(0,-1);if(!raw)parts=null;update();return}if(!T)return;const a=T.selectionStart,b=T.selectionEnd;if(a!==b)T.setRangeText('',a,b,'end');else if(a>0){const c=[...new Intl.Segmenter().segment(T.value.slice(0,a))].pop().segment.length;T.setRangeText('',a-c,a,'end')}else{if(T.back)T.back();return}T.dispatchEvent(new InputEvent('input',{bubbles:true}))}
+  const D9=c=>'22233344455566677778889999'[c.charCodeAt(0)-97];
   const move=n=>{if(!T)return;const p=Math.max(0,Math.min(T.value.length,(T.selectionEnd||0)+n));T.setSelectionRange(p,p)};
   function go(k){
     if(raw)flush();
@@ -274,6 +293,7 @@ const KB=(()=>{
   }
   /* 面板里的按钮 */
   const P={
+    /* 点一个读音，就按它来 */rd:v=>{const x=res&&!res.old&&res.rd&&res.rd[+v];if(!x)return;buzz();raw=x[1];dirty=true;update();emit('rd',x)},
     cand:()=>{panel=panel==='cand'?'':'cand';drawTop();drawBody();emit('panel','cand')},hide:()=>{if(ime){flush();NV.host.hide();return}hide();syncNav()},go:v=>v==='fav'&&panel==='fav'?away('fav')||Lesson.drill(Store.all('fav').map(x=>x[0]).filter(k=>!k.startsWith('s:')),'收藏'):go(v),
     et:v=>{etab=+v;drawBody();emit('et',etab)},pickp:v=>{const p=phrases().find(([k])=>k===v);if(p)openWords(p[1].x,'phr')},pickw:v=>openWords(v==='d'?demo:clips[+v].x),clip1:v=>{const t=v==='d'?demo:clips[+v].x;put(t);emit('ins',t)},ins:v=>{put(v);emit('ins',v)},emo:v=>{put(v);if([...v].length<6||/\p{Emoji}/u.test(v)&&v.length<12){recent=[v,...recent.filter(x=>x!==v)].slice(0,32);try{localStorage.setItem('tubai.emo',JSON.stringify(recent))}catch(e){}}emit('emo',v)},
     bk:()=>openPanel(''),lay:v=>{const[l,x]=v.split(':');setLay(x,l)},ci:v=>{const t=Calc.text(v);if(!t)return toast('先算一个数');put((T&&/[\d币元铢]$/.test(T.value.slice(0,T.selectionStart))?' ':'')+t);emit('ins',t)},cs:()=>Calc.swap(),cr:()=>popMenu($('#cqx',el),Calc.rateMenu),cc:v=>popMenu($('#cq'+v,el),m=>Calc.curMenu(m,v)),
@@ -293,12 +313,27 @@ const KB=(()=>{
   let AC=null;const tick=()=>{try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1500;g.gain.setValueAtTime(.05,AC.currentTime);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.03);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.03)}catch(e){}};
   const showPop=(b,t)=>{if(!pop){pop=document.createElement('div');pop.className='pop';el.append(pop)}const r=b.getBoundingClientRect(),q=el.getBoundingClientRect(),w=Math.max(46,r.width+6);pop.hidden=false;pop.textContent=t;pop.style.width=w+'px';pop.style.left=Math.max(0,Math.min(q.width-w,r.left-q.left+r.width/2-w/2))+'px';pop.style.top=(r.top-q.top-54)+'px'};
   const hidePop=()=>{if(pop){pop.remove();pop=null}};
+  /* 手指按在哪：记下离旁边几个键多近，按偏了的时候引擎靠它猜。
+     aim 是这双手平时偏多少（一个键宽是 1），打对的字越多越准，按下去的时候先补回来 */
+  let KP=null,tapN=null,tp={r:'',n:[]},aim={n:0,x:0,y:0};try{aim={...aim,...JSON.parse(localStorage.getItem('tubai.aim')||'{}')}}catch(e){}
+  const slipOn=()=>cfg('slip')&&!quiz&&!inkOn()&&lang!=='en'&&mode()==='26';
+  const keyPos=()=>{const kr=$('.keys',el)?.getBoundingClientRect(),at=kr?[kr.left,kr.top,kr.width,kr.height].join():'';/* 上面多出释义条时键会整体挪动，要重新量 */if(KP&&KP.at===at)return KP;const o=[];for(const b of $$('.keys .k[data-k^="c:"]',el)){const c=b.dataset.k.slice(2);if(!/^[a-z]$/.test(c))continue;const r=b.getBoundingClientRect();o.push([c,r.left+r.width/2,r.top+r.height/2,r.width+5])}return KP=o.length>20?{at,l:o,w:o[0][3],m:new Map(o.map(k=>[k[0],k]))}:{at,l:[],w:1,m:new Map()}};
+  const aimed=(x,y)=>{if(!slipOn()||aim.n<40)return[x,y];const w=keyPos().w,k=Math.min(1,aim.n/160),c=v=>Math.max(-.22,Math.min(.22,v))*k*w;return[x-c(aim.x),y-c(aim.y)]};
+  const slipNear=(c,x,y)=>{const K=keyPos(),h=K.m.get(c);if(!h)return null;const d=k=>((x-k[1])/K.w)**2+((y-k[2])/K.w/1.15)**2,d0=d(h);
+    return{x:(x-h[1])/K.w,y:(y-h[2])/K.w,c,l:K.l.filter(k=>k!==h).map(k=>[k[0],d(k)]).filter(k=>k[1]<2.6).sort((a,b)=>a[1]-b[1]).slice(0,5).map(([k,v])=>[k,Math.min(3,Math.max(0,(v-d0)*3))-1.2])}};
+  /* 和 raw 一个一个对着的位置。选掉前半段、去掉后半段的时候跟着裁 */
+  const tapsOf=()=>tp.r===raw?tp.n:tp.r&&raw&&tp.r.startsWith(raw)?tp.n.slice(0,raw.length):tp.r&&raw&&tp.r.endsWith(raw)?tp.n.slice(-raw.length):Array(raw.length).fill(null);
+  function learnAim(c){
+    const n=tapsOf(),to=c.tag==='fix'?c.to:raw;if(!to||to.length!==n.length||c.q<raw.length)return;const K=keyPos();let k=0;
+    n.forEach((a,i)=>{if(!a)return;const h=K.m.get(a.c),t=K.m.get(to[i]);if(!h||!t)return;const x=a.x+(h[1]-t[1])/K.w,y=a.y+(h[2]-t[2])/K.w;if(Math.abs(x)>1.3||Math.abs(y)>1.6)return;const q=Math.max(.012,1/(aim.n+20));aim.x+=(x-aim.x)*q;aim.y+=(y-aim.y)*q;aim.n++;k++});
+    if(k)try{localStorage.setItem('tubai.aim',JSON.stringify(aim))}catch(e){}
+  }
   const near=(x,y)=>{let e=document.elementFromPoint(x,y);let k=e&&e.closest('.k[data-k]');if(k)return k;if(!e||!e.closest('.keys'))return null;let bd=1e9;for(const c of $$('.keys .k[data-k]',el)){const r=c.getBoundingClientRect(),d=Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));if(d<bd){bd=d;k=c}}return bd<14?k:null};
   function up(id,cancel){
     const s=act.get(id);if(!s)return;act.delete(id);clearTimeout(s.t);clearInterval(s.r);s.b.classList.remove('dn');hidePop();
     if(cancel||s.done)return;
     if(s.k.startsWith('f:')){const c=FL[s.k.slice(2)][s.dir||0];if(/[、。？！…（）]/.test(c)){flush();put(c);emit('key',s.k)}else key('c:'+c);return}
-    key(s.k,s.alt);
+    tapN=s.nr;key(s.k,s.alt);tapN=null;
   }
   el.addEventListener('pointerdown',e=>{
     eat=0;if(e.button)return;closeMenu(e);lpDone=false;
@@ -308,10 +343,11 @@ const KB=(()=>{
     const ci=e.target.closest('[data-p=ci]');if(ci){lp=setTimeout(()=>{lpDone=true;buzz();const t=Calc.text(ci.dataset.v);if(!t)return toast('先算一个数');addClip(t);navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast('复制好了'),()=>toast('放进键盘的剪贴板了')):toast('放进键盘的剪贴板了')},420);lpS={x:e.clientX,y:e.clientY};return}
     const cl=e.target.closest('[data-p=clip1]');if(cl&&cl.dataset.v!=='d'){lp=setTimeout(()=>{lpDone=true;buzz();clipMenu(cl)},420);lpS={x:e.clientX,y:e.clientY};return}
     const ph=e.target.closest('[data-ph]');if(ph){lp=setTimeout(()=>{lpDone=true;buzz();const p=phrases().find(([k])=>k===ph.dataset.ph);if(p)openWords(p[1].x,'phr')},420);lpS={x:e.clientX,y:e.clientY};return}
-    const c=e.target.closest('[data-c]');if(c){const s={b:c,x:e.clientX,y:e.clientY};lp=setTimeout(()=>{lpDone=true;candMenu(c)},420);lpS=s;return}
-    const b=near(e.clientX,e.clientY);if(!b)return;e.preventDefault();
+    const c=e.target.closest('[data-c]');if(c){const s={b:c,id:e.pointerId,x:e.clientX,y:e.clientY};lp=setTimeout(()=>{lpDone=true;candMenu(c)},420);lpS=s;return}
+    if(e.target.closest('.rdc'))return;
+    const [ax,ay]=e.target.closest('.keys')?aimed(e.clientX,e.clientY):[e.clientX,e.clientY];const b=near(ax,ay)||near(e.clientX,e.clientY);if(!b)return;e.preventDefault();
     for(const id of [...act.keys()])up(id);
-    const k=b.dataset.k,s={b,k,x:e.clientX,y:e.clientY,dir:0};act.set(e.pointerId,s);try{el.setPointerCapture(e.pointerId)}catch(x){}
+    const k=b.dataset.k,s={b,k,x:e.clientX,y:e.clientY,dir:0,nr:k.startsWith('c:')&&slipOn()?slipNear(k.slice(2),e.clientX,e.clientY):null};act.set(e.pointerId,s);try{el.setPointerCapture(e.pointerId)}catch(x){}
     b.classList.add('dn');buzz();
     if((k.startsWith('c:')||k.startsWith('q:'))&&!b.classList.contains('f')&&!b.classList.contains('en'))showPop(b,lang==='zh'&&mode()==='sk'&&k[0]==='c'?BH[k[2]]:b.dataset.s&&k[2]===b.dataset.s?b.dataset.s:shift?k.slice(2).toUpperCase():k.slice(2));
     if(k.startsWith('f:'))showPop(b,FL[k.slice(2)][0]);
@@ -329,11 +365,14 @@ const KB=(()=>{
     else if(s.k==='lang'){if(Math.hypot(dx,dy)>12){pickOpen(s);if(s.pick)pickAt(e)}}
     else if(s.b.dataset.s&&dy<-26&&Math.abs(dx)<24&&!s.alt&&!(lang==='zh'&&mode()==='9')){s.alt=s.b.dataset.s;clearTimeout(s.t);showPop(s.b,s.alt)}
   });
-  el.addEventListener('pointerup',e=>{if(cg&&cg.id===e.pointerId)return chipUp();if(H.id===e.pointerId)return inkUp();clearTimeout(lp);const cb=lpS&&lpS.b;lpS=null;/* 候选：抬手就选中 */if(cb&&!lpDone){eat=performance.now()+400;buzz();choose(+cb.dataset.c);return}const s=act.get(e.pointerId);up(e.pointerId,s&&s.skip);if(s&&s.pick)pickUp(s)});
-  el.addEventListener('pointercancel',e=>{if(cg&&cg.id===e.pointerId)return chipUp(1);if(H.id===e.pointerId)return inkUp();clearTimeout(lp);lpS=null;const s=act.get(e.pointerId);up(e.pointerId,true);if(s&&s.pick&&s.mv)closeMenu()});
+  el.addEventListener('pointerup',e=>{if(cg&&cg.id===e.pointerId)return chipUp();if(H.id===e.pointerId)return inkUp();const mine=!lpS||lpS.id===undefined||lpS.id===e.pointerId,cb=mine&&lpS&&lpS.b;if(mine){clearTimeout(lp);lpS=null}/* 候选：抬手就选中。别的手指抬起来不算 */if(cb&&!lpDone){eat=performance.now()+400;buzz();choose(+cb.dataset.c);return}const s=act.get(e.pointerId);up(e.pointerId,s&&s.skip);if(s&&s.pick)pickUp(s)});
+  el.addEventListener('pointercancel',e=>{if(cg&&cg.id===e.pointerId)return chipUp(1);if(H.id===e.pointerId)return inkUp();if(!lpS||lpS.id===undefined||lpS.id===e.pointerId){clearTimeout(lp);lpS=null}const s=act.get(e.pointerId);up(e.pointerId,true);if(s&&s.pick&&s.mv)closeMenu()});
   el.addEventListener('mousedown',e=>{if(!e.target.closest('textarea,a'))e.preventDefault()});
   el.addEventListener('contextmenu',e=>{if(!e.target.closest('textarea'))e.preventDefault()});
   let lp=0,lpS=null,lpDone=false,eat=0;
+  /* 手指滑到键盘外面才抬起来，上面收不到。按着的东西都要放开，不然后面的候选出不来、键一直按着 */
+  for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(e.target.closest&&e.target.closest('#kb'))return;if(lpS&&(lpS.id===undefined||lpS.id===e.pointerId)){clearTimeout(lp);lpS=null}if(act.has(e.pointerId))up(e.pointerId,true);if(H.id===e.pointerId)inkUp();if(cg&&cg.id===e.pointerId)chipUp(1)});
+  const release=()=>{clearTimeout(lp);lpS=null;for(const id of [...act.keys()])up(id,true);if(H.id>=0)inkUp();if(cg)chipUp(1);closeMenu()};
   /* 抬手已经选好了，浏览器随后补的那一下点击会落在新换出来的按钮上，不要 */
   el.addEventListener('click',e=>{if(performance.now()<eat&&(e.detail||e.pointerType)){eat=0;e.stopPropagation();e.preventDefault()}},true);
   el.addEventListener('click',e=>{
@@ -463,7 +502,7 @@ const KB=(()=>{
      写完一笔就认一次；停一下，字变淡，再下笔就把前一个打出去，接着写下一个 */
   const Hand=(()=>{let w=null,n=0,bad=0;const wait=new Map();
     const call=(fn,...args)=>{if(!w){w=new Worker('hand.js');w.onmessage=({data:d})=>{const x=wait.get(d.id);wait.delete(d.id);if(x)d.err?x[1](new Error(d.err)):x[0](d.r)};w.onerror=()=>{for(const x of wait.values())x[1](new Error('hand'));wait.clear();w=null}}
-      return new Promise((a,b)=>{const id=++n;wait.set(id,[a,b]);w.postMessage({id,fn,args})})};
+      /* 太久没有回音就换一个新的，不然后面写的字都在等它 */const x=w,over=setTimeout(()=>{if(w===x){x.terminate();x.onerror()}},fn==='load'?20000:6000);return new Promise((a,b)=>{const id=++n,k=f=>v=>{clearTimeout(over);f(v)};wait.set(id,[k(a),k(b)]);w.postMessage({id,fn,args})})};
     const load=()=>call('load').catch(()=>{if(Date.now()-bad>4000){bad=Date.now();toast('手写的字形没有载入成功，检查一下网络')}});
     /* 用过手写的人，键盘一启动就先把字形备好 */if(ime)Eng.stage('all').then(()=>setTimeout(()=>{if(cfg('hwu'))load()},4000));
     return{call,load}})();
@@ -476,7 +515,7 @@ const KB=(()=>{
     try{const job=Hand.call('both',ink.map(s=>s.map(p=>p.slice())),tiny);busy=job.catch(()=>{});const l=await job;return await eng('hand',l,{lang,prev:T?T.value.slice(0,T.selectionStart).slice(-14):'',small:z<h*.42,tiny})}
     catch(e){Hand.load();return{pre:'',c:[]}}
   };
-  const read=()=>{const my=no,ink=H.ink,p=(async()=>{await busy;return my!==no||!ink.length?{pre:'',c:[]}:recog(ink)})();reading=p;p.finally(()=>setTimeout(()=>{if(reading===p)reading=null},0));return p};
+  const read=()=>{const my=no,ink=H.ink,p=(async()=>{await busy;return my!==no||!ink.length?{pre:'',c:[]}:recog(ink)})();reading=p;const end=()=>{if(reading===p)reading=null};p.then(end,end);return p};
   /* 停了好一会儿还没认出来（第一次用，字形还在载入），又开始写了：这是下一个字。前一个认完自己打出去，不和后面的叠在一起 */
   function late(){
     const ink=H.ink,p=reading;H.ink=[];raw='';parts=null;update();
@@ -530,7 +569,7 @@ const KB=(()=>{
   addEventListener('storage',e=>{try{if(e.key==='tubai.clip'){clips=JSON.parse(e.newValue||'[]');if(panel==='clip')drawBody()}if(e.key==='tubai.emo')recent=JSON.parse(e.newValue||'[]')}catch(x){}});
   /* 在别的 App 里选中了字：释义条显示它的意思 */
   const peek=async s=>{if(!Eng.ready('mix')||s.length>60)return;const t=T,w=await eng('analyze',s);if(w.length&&T===t&&!raw)setStrip(w)};
-  return{peek,TOOLS,LAY,layH,setLay,setHand,hand:inkOn,layout:mode,show,hide,refresh,flush,emit,on:f=>{subs.add(f);return()=>subs.delete(f)},visible:()=>!el.hidden,target:()=>el.hidden?null:T,setLang,openPanel,raw:()=>raw,lang:()=>lang,loadEmo,
+  return{peek,release,again:()=>{if(raw&&raw!==INK)update()},TOOLS,LAY,layH,setLay,setHand,hand:inkOn,layout:mode,show,hide,refresh,flush,emit,on:f=>{subs.add(f);return()=>subs.delete(f)},visible:()=>!el.hidden,target:()=>el.hidden?null:T,setLang,openPanel,raw:()=>raw,lang:()=>lang,loadEmo,
     toText:t=>{T=t},clearRaw:()=>{inkClear();raw='';parts=null;update()},setRaw:v=>{if(raw===v)return;raw=v;parts=null;dirty=false;update()},panel:()=>panel==='emoji'&&etab===10?'kao':panel,openWords,addClip,demo:v=>{demo=v},selWords:(a,b)=>{W.want=[];for(let i=a;i<=b;i++)W.want.push(i);if(W.t.length&&!W.on.size){W.on=new Set(W.want);drawSel()}},setQuiz:v=>{quiz=v},
     roma:c=>({し:'shi',ち:'chi',つ:'tsu',ふ:'fu',じ:'ji',ぢ:'di',づ:'du',を:'wo',ん:'nn',あ:'a',い:'i',う:'u',え:'e',お:'o'})[c]||(()=>{const R={か:'k',さ:'s',た:'t',な:'n',は:'h',ま:'m',や:'y',ら:'r',わ:'w',が:'g',ざ:'z',だ:'d',ば:'b',ぱ:'p'};const rows=['かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や ゆ よ','らりるれろ','わ','がぎぐげご','ざじずぜぞ','だぢづでど','ばびぶべぼ','ぱぴぷぺぽ'];if(c.length>1){const b={き:'ky',し:'sh',ち:'ch',に:'ny',ひ:'hy',み:'my',り:'ry',ぎ:'gy',じ:'j',び:'by',ぴ:'py'}[c[0]];return b+{ゃ:'a',ゅ:'u',ょ:'o'}[c[1]]}for(const r of rows){const i=r.indexOf(c);if(i>=0)return R[r[0]]+'aiueo'[i]}return''})()};
 })();

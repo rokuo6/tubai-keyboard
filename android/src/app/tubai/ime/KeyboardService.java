@@ -4,13 +4,16 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Region;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,6 +23,7 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 /** 系统的输入法。界面是一个透明的页面，只有下面键盘那一块看得见、点得到 */
 public class KeyboardService extends InputMethodService {
@@ -30,7 +34,17 @@ public class KeyboardService extends InputMethodService {
     private Box box;
     private boolean ready, shown;
     private int seq, selS = -1, selE = -1, kbCss = 0, baseCss = 0;
-    private String pending;
+    /** 页面被关了、还没有重开的时候是 false */
+    private boolean alive;
+    private int tries, deaths, slow = 1;
+    private long lastDead;
+    /** 页面还没好的时候，先占着地方的一块 */
+    private TextView hold;
+    private SharedPreferences pref;
+    /** 向别的 App 要光标前后的文字，对方忙的时候一等就是好几秒。放到另一条线上等，键盘不跟着卡 */
+    private HandlerThread readThread;
+    private Handler reader;
+    private boolean reading, readAgain;
     private ClipboardManager clip;
     private static KeyboardService live;
 
@@ -64,6 +78,13 @@ public class KeyboardService extends InputMethodService {
 
     @Override public void onCreate() {
         super.onCreate();
+        Diary.watch(this);
+        /* 测试用的电脑很慢，多等一会儿 */
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) slow = 6;
+        pref = getSharedPreferences("kb", MODE_PRIVATE);
+        readThread = new HandlerThread("tubai-read");
+        readThread.start();
+        reader = new Handler(readThread.getLooper());
         host = new Host(this);
         host.kb = this;
         live = this;
@@ -73,14 +94,23 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void make() {
-        ready = false;
-        page = new Page(this, true, host);
-        page.onDead = new Runnable() { @Override public void run() {
-            main.post(new Runnable() { @Override public void run() { drop(); make(); if (box != null) attach(); } });
-        } };
-        host.page = page;
+        main.removeCallbacks(remake);
+        ready = asking = false;
+        alive = true;
+        final Page p = page = new Page(this, true, host);
+        p.onDead = new Runnable() { @Override public void run() { main.post(new Runnable() { @Override public void run() { if (p == page && alive) dead(); } }); } };
+        p.onTouch = new Runnable() { @Override public void run() { poke(); } };
+        /* 载入好以前不露出来。不然软件的载入画面会铺满整个屏幕，盖住别人的 App */
+        p.setAlpha(0);
+        host.page = p;
+        kbCss = baseCss = 0;
+        main.removeCallbacks(late);
+        main.postDelayed(late, 20000L * slow * (1 << Math.min(tries, 3)));
     }
     private void drop() {
+        alive = ready = asking = false;
+        main.removeCallbacks(late);
+        main.removeCallbacks(hung);
         host.page = null;
         if (page.getParent() != null) ((ViewGroup) page.getParent()).removeView(page);
         page.destroy();
@@ -88,31 +118,107 @@ public class KeyboardService extends InputMethodService {
     private void attach() {
         if (page.getParent() != null) ((ViewGroup) page.getParent()).removeView(page);
         box.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        holdOn();
     }
+
+    /* ---------- 页面没了、卡住了，自己重开 ---------- */
+    private final Runnable remake = new Runnable() { @Override public void run() { if (alive) return; make(); if (box != null) attach(); } };
+    /** 页面的进程没了。正在打字就马上重开；没在打字就等一下再开，免得手机内存正紧的时候开了又被关 */
+    private void dead() {
+        long now = android.os.SystemClock.uptimeMillis();
+        deaths = now - lastDead < 60000 ? deaths + 1 : 0;
+        lastDead = now;
+        Diary.add(this, (page.crashed ? "键盘页面崩了" : "键盘页面被关了") + (shown ? "，正在打字，马上重开" : "，当时没在打字"));
+        drop();
+        holdOn();
+        main.postDelayed(remake, shown ? 1000L * Math.min(deaths, 5) : 3000L << Math.min(deaths, 5));
+    }
+    /** 载入太久还没好 */
+    private final Runnable late = new Runnable() { @Override public void run() {
+        if (ready || !alive || ++tries > 4) return;
+        Diary.add(KeyboardService.this, "键盘页面一直没载入好，重开第 " + tries + " 次");
+        restart();
+    } };
+    /** 碰到键盘、键盘弹出来的时候，问页面一声。几秒都不回答，就是卡死了 */
+    private boolean asking;
+    private void poke() {
+        if (!ready || asking) return;
+        asking = true;
+        final Page p = page;
+        p.evaluateJavascript("1", new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String v) {
+            if (p != page) return;
+            asking = false;
+            main.removeCallbacks(hung);
+        } });
+        main.removeCallbacks(hung);
+        main.postDelayed(hung, 5000L * slow);
+    }
+    private final Runnable hung = new Runnable() { @Override public void run() {
+        if (!asking || !alive) return;
+        asking = false;
+        Diary.add(KeyboardService.this, "键盘页面没有反应，重开了");
+        restart();
+    } };
+    private void restart() {
+        final Page p = page;
+        /* 老一点的安卓关不掉卡死的页面，就把自己整个关掉，系统会马上再打开键盘 */
+        if (!p.kill()) {
+            if (Build.VERSION.SDK_INT < 29) { android.os.Process.killProcess(android.os.Process.myPid()); return; }
+            drop();
+            remake.run();
+            return;
+        }
+        main.postDelayed(new Runnable() { @Override public void run() { if (p == page && alive && !ready) { drop(); remake.run(); } } }, 4000);
+        ready = false;
+        holdOn();
+    }
+
+    /* 还没好的时候，先用上次的高度和颜色占着地方，写一句话。不然看起来像键盘坏了 */
+    private String way() { return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? "2" : "1"; }
+    private int lastH() { return pref.getInt("h" + way(), 300); }
+    private void holdOn() {
+        if (box == null || hold == null) return;
+        boolean dark = Page.dark(this);
+        float den = getResources().getDisplayMetrics().density;
+        hold.setLayoutParams(new FrameLayout.LayoutParams(-1, Math.round(lastH() * den), Gravity.BOTTOM));
+        hold.setBackgroundColor(pref.getInt("c" + dark, dark ? 0xff10151f : 0xffeef0f3));
+        hold.setTextColor(dark ? 0xffaab3c2 : 0xff555b66);
+        hold.setVisibility(ready ? View.GONE : View.VISIBLE);
+        box.requestLayout();
+    }
+    private final Runnable holdOff = new Runnable() { @Override public void run() { if (ready && hold != null) hold.setVisibility(View.GONE); } };
 
     @Override public void onDestroy() {
         live = null;
         clip.removePrimaryClipChangedListener(onClip);
-        drop();
+        if (alive) drop();
+        main.removeCallbacksAndMessages(null);
+        readThread.quitSafely();
         super.onDestroy();
     }
 
     @Override public View onCreateInputView() {
         box = new Box(this);
-        attach();
+        hold = new TextView(this);
+        hold.setText("键盘正在准备，马上就好");
+        hold.setTextSize(15);
+        hold.setGravity(Gravity.CENTER);
+        box.addView(hold);
+        if (alive) attach(); else holdOn();
         return box;
     }
     @Override public boolean onEvaluateFullscreenMode() { return false; }
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        page.js("TubaiNative.setDark(" + Page.dark(this) + ")");
+        if (ready) page.js("TubaiNative.setDark(" + Page.dark(this) + ")");
     }
 
     void bar(int color, boolean dark) {
         Window w = getWindow() == null ? null : getWindow().getWindow();
         if (w == null) return;
         w.setNavigationBarColor(color);
+        if (pref.getInt("c" + dark, 0) != color) pref.edit().putInt("c" + dark, color).apply();
         View d = w.getDecorView();
         int f = d.getSystemUiVisibility();
         d.setSystemUiVisibility(dark ? f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -124,46 +230,72 @@ public class KeyboardService extends InputMethodService {
     void height(int css, int base) {
         kbCss = css;
         baseCss = base;
+        if (base > 120 && base != lastH()) pref.edit().putInt("h" + way(), base).apply();
+        if (css > 0) main.postDelayed(holdOff, 120);
         if (box != null) box.requestLayout();
     }
     @Override public void onComputeInsets(Insets o) {
         super.onComputeInsets(o);
         if (box == null || box.getHeight() == 0 || !isInputViewShown()) return;
+        /* 页面还没报来高度的时候，按上次的算。不然键盘会点不到 */
+        int css = kbCss, base = baseCss;
+        if (!ready || css <= 0) css = base = lastH();
         int[] p = new int[2];
         box.getLocationInWindow(p);
         View d = getWindow().getWindow().getDecorView();
         float den = getResources().getDisplayMetrics().density;
-        int end = p[1] + box.getHeight(), top = Math.max(p[1], end - Math.round(kbCss * den));
-        o.contentTopInsets = o.visibleTopInsets = Math.max(p[1], end - Math.round(baseCss * den));
+        int end = p[1] + box.getHeight(), top = Math.max(p[1], end - Math.round(css * den));
+        o.contentTopInsets = o.visibleTopInsets = Math.max(p[1], end - Math.round(base * den));
         o.touchableInsets = Insets.TOUCHABLE_INSETS_REGION;
         o.touchableRegion.set(0, top, d.getWidth(), d.getHeight());
     }
 
     /* ---------- 开始打字、光标动了、打完了 ---------- */
     void pageReady() {
+        if (!alive) return;
         ready = true;
-        if (pending != null) { String s = pending; pending = null; page.js(s); }
+        page.setAlpha(1);
+        tries = 0;
+        main.removeCallbacks(late);
+        main.postDelayed(holdOff, 900);
+        /* 页面是在打字的时候重开的：告诉它现在是哪个输入框 */
+        EditorInfo e = getCurrentInputEditorInfo();
+        if (shown && e != null) begin(e, false);
     }
-    private void send(String js) { if (ready) page.js(js); else pending = js; }
 
     @Override public void onStartInputView(EditorInfo e, boolean again) {
         super.onStartInputView(e, again);
         shown = true;
         selS = e.initialSelStart;
         selE = e.initialSelEnd;
+        if (!alive) remake.run();
+        else if (ready) { page.onResume(); begin(e, again); poke(); }
+        holdOn();
+    }
+    private void begin(EditorInfo e, boolean again) {
         int cls = e.inputType & InputType.TYPE_MASK_CLASS, var = e.inputType & InputType.TYPE_MASK_VARIATION;
         String kind = "text";
         if (cls == InputType.TYPE_CLASS_NUMBER) kind = var == InputType.TYPE_NUMBER_VARIATION_PASSWORD ? "pin" : "num";
         else if (cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) kind = "num";
         else if (cls == InputType.TYPE_CLASS_TEXT) {
-            if (var == InputType.TYPE_TEXT_VARIATION_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) kind = "pass";
-            else if (var == InputType.TYPE_TEXT_VARIATION_URI || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) kind = "url";
+            if (var == InputType.TYPE_TEXT_VARIATION_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) kind = "pass";
+            else if (var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) kind = "vis";
+            else if (var == InputType.TYPE_TEXT_VARIATION_URI) kind = "url";
+            else if (var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) kind = "mail";
         }
         boolean priv = (e.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
         boolean blind = "pass".equals(kind) || "pin".equals(kind);
-        String[] t = blind ? new String[] {"", "", ""} : around();
-        send("IME.start({kind:'" + kind + "',again:" + again + ",priv:" + priv + ",seq:" + seq + ",go:" + Page.q(goLabel(e)) + ",b:" + Page.q(t[0]) + ",s:" + Page.q(t[1]) + ",a:" + Page.q(t[2]) + "})");
+        /* 安卓 11 以后，前后的文字是跟着一起送来的，不用另外去要。没有送来就先空着，马上去要 */
+        String[] t = {"", "", ""};
+        boolean got = false;
+        if (!blind && Build.VERSION.SDK_INT >= 30) {
+            CharSequence b = e.getInitialTextBeforeCursor(BEFORE, 0), s = e.getInitialSelectedText(0), a = e.getInitialTextAfterCursor(AFTER, 0);
+            got = b != null && a != null;
+            if (got) t = new String[] {b.toString(), s == null ? "" : s.toString(), a.toString()};
+        }
+        page.js("IME.start({kind:'" + kind + "',again:" + again + ",priv:" + priv + ",seq:" + seq + ",go:" + Page.q(goLabel(e)) + ",b:" + Page.q(t[0]) + ",s:" + Page.q(t[1]) + ",a:" + Page.q(t[2]) + "})");
         page.pretendFocus();
+        if (!blind && !got) { main.removeCallbacks(sync); sync.run(); }
     }
 
     private static String goLabel(EditorInfo e) {
@@ -179,37 +311,48 @@ public class KeyboardService extends InputMethodService {
         }
     }
 
-    private String[] around() {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return new String[] {"", "", ""};
-        CharSequence b = ic.getTextBeforeCursor(BEFORE, 0), s = selS == selE ? "" : ic.getSelectedText(0), a = ic.getTextAfterCursor(AFTER, 0);
-        return new String[] {b == null ? "" : b.toString(), s == null ? "" : s.toString(), a == null ? "" : a.toString()};
-    }
     private final Runnable sync = new Runnable() { @Override public void run() {
-        if (!shown || !ready) return;
-        String[] t = around();
-        page.js("IME.sync(" + seq + "," + Page.q(t[0]) + "," + Page.q(t[1]) + "," + Page.q(t[2]) + ")");
+        if (!shown || !ready || secret()) return;
+        if (reading) { readAgain = true; return; }
+        final InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        final int n = seq;
+        final boolean pick = selS != selE;
+        reading = true;
+        reader.post(new Runnable() { @Override public void run() {
+            String[] t = null;
+            try {
+                CharSequence b = ic.getTextBeforeCursor(BEFORE, 0), s = pick ? ic.getSelectedText(0) : "", a = ic.getTextAfterCursor(AFTER, 0);
+                /* 对方太忙，没有回答：就当不知道，不能当成「前面没有字」 */
+                if (b != null || a != null) t = new String[] {b == null ? "" : b.toString(), s == null ? "" : s.toString(), a == null ? "" : a.toString()};
+            } catch (RuntimeException e) { /* 对方已经关了 */ }
+            final String[] r = t;
+            main.post(new Runnable() { @Override public void run() {
+                reading = false;
+                if (r != null && shown && ready && ic == getCurrentInputConnection()) page.js("IME.sync(" + n + "," + Page.q(r[0]) + "," + Page.q(r[1]) + "," + Page.q(r[2]) + ")");
+                if (readAgain) { readAgain = false; sync2(); }
+            } });
+        } });
     } };
+    private void sync2() { main.removeCallbacks(sync); main.postDelayed(sync, 45); }
     private boolean secret() {
         EditorInfo e = getCurrentInputEditorInfo();
         if (e == null) return false;
         int v = e.inputType & (InputType.TYPE_MASK_CLASS | InputType.TYPE_MASK_VARIATION);
         return v == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD) || v == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
-            || v == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) || v == (InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            || v == (InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
     }
     @Override public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
         selS = ns;
         selE = ne;
-        if (secret()) return;
-        main.removeCallbacks(sync);
-        main.postDelayed(sync, 45);
+        if (!secret()) sync2();
     }
     @Override public void onFinishInputView(boolean fin) {
         super.onFinishInputView(fin);
         shown = false;
         main.removeCallbacks(sync);
-        send("IME.stop()");
+        if (ready) page.js("IME.stop()");
     }
 
     /* ---------- 改字。都在主线程上按顺序做 ---------- */

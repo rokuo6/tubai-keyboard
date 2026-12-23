@@ -344,7 +344,7 @@ function jaConvert(raw,opt={}){
   const show=cands[0]&&good[0]?good[0].path:top?top.path:[];
   let at=0;for(const e of show){const rs=raw.slice(at,e.q);pre+=e.k==='ro'?(e.pen?plainKana(rs):e.r):e.k==='num'?rs:(pre&&/[a-z]$/.test(pre)?"'":'')+(e.u||rs).replace(/'(?=[ぁ-ヿ]|$)/g,'');at=e.q}
   if(!show.length||/[a-z]$/.test(s)&&show[show.length-1].k==='raw')pre=pre||kana;
-  return{pre,c:cands,kana,top:opt.path&&top?top.path:undefined};
+  return{pre,c:cands,kana,top:opt.path&&top?top.path:undefined,ok:!!good.length,f:good[0]?good[0].c:top?top.c:1e9};
 }
 function wordEdge(d){const s=d.w.replace(/[〜～]/g,''),r=hira(d.r.replace(/[〜～]/g,''));const e=findLex(r,s);return{s,r,p:e?e.p:D.noun,k:'ro',pen:1}}
 function dist(a,b){const m=a.length,n=b.length,d=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){let p=d[0];d[0]=i;for(let j=1;j<=n;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[n]}
@@ -675,19 +675,22 @@ function zforms(y,t9){
   C.set(y,o);return o;
 }
 
+/* 九键点选过读音以后，前面是字母、后面还是数字：字母要一样，数字要在那个键上。f 是数字串，w 是对应的字母 */
+const t9ok=(s,q,f,w)=>{for(let i=0;i<f.length&&q+i<s.length;i++){const c=s[q+i];if(c==="'")return i===f.length;if(c>='a'?c!==w[i]:c!==f[i])return false}return true};
 function zhEdges(s,p,t9,E,add){
-  const n=s.length,by=new Map(),put=(q,e)=>{const l=by.get(q);if(l)l.push(e);else by.set(q,[e])};
+  const n=s.length,mix=t9&&/[a-z]/.test(s.slice(p)),by=new Map(),put=(q,e)=>{const l=by.get(q);if(l)l.push(e);else by.set(q,[e])};
   const emit=(t,q,pen,u,ab,x,m)=>{const v=zhAt(t.i);for(let i=0;i<v.length&&i<m;i++)put(q+(x?.5:0),{s:v[i].s,c:v[i].c+pen-zb(v[i].s)-(ab?(D.zq.get(v[i].s)||0)*ab/[...v[i].s].length:0),q,L:v[i].s,R:v[i].s,u,...(ab?{ab:1}:{}),...(x?{more:1}:{})})};
   (function go(t,q,pen,u,d,ab){
     if(t.i>=0)emit(t,q,pen,u,ab,0,ab?p?6:24:p?12:90);
     if(q>=n||d>7)return;
     const ch=s[q],K=zkids(t),rest=s.slice(q),tail=rest.length<7&&!rest.includes("'");
-    for(const l of t9?T9L[ch]||'':D.fuzzy.on&&(ch==='l'||ch==='n')?'ln':ch)for(const [y,k] of K.get(l)||[]){
+    for(const l of t9?T9L[ch]||ch:D.fuzzy.on&&(ch==='l'||ch==='n')?'ln':ch)for(const [y,k] of K.get(l)||[]){
       const U=u?u+"'":'';
       for(const [f,c,a,sh] of zforms(y,t9)){
-        if(s.startsWith(f,q)){const e=q+f.length;if(!(a&&e>=n))go(k,s[e]==="'"?e+1:e,pen+c,U+sh,d+1,ab+a)}
+        if(mix&&!t9ok(s,q,f,a?sh:y))continue;
+        if(s.startsWith(f,q)||mix&&q+f.length<=n&&!s.slice(q,q+f.length).includes("'")){const e=q+f.length;if(!(a&&e>=n))go(k,s[e]==="'"?e+1:e,pen+c,U+sh,d+1,ab+a)}
         /* 最后一个音节还没打完；没缩写的时候，再猜后面一个字 */
-        if(!a&&tail&&f.length>=rest.length&&f.startsWith(rest)){
+        if(!a&&tail&&f.length>=rest.length&&(mix||f.startsWith(rest))){
           const g=f.length-rest.length,w=U+(t9?y.slice(0,rest.length):rest),m=ab?p?4:20:d?2:3;
           if(g&&k.i>=0)emit(k,n,pen+c+90+g*6,w,ab,1,m);
           if(!ab)for(const l2 of zkids(k).values())for(const [y2,k2] of l2)if(k2.i>=0)emit(k2,n,pen+c+160+(g?0:60)+(g+1+y2.length)*6,w,0,1,d?2:3);
@@ -699,7 +702,7 @@ function zhEdges(s,p,t9,E,add){
 }
 function zhConvert(raw){
   const s=raw.toLowerCase(),n=s.length;if(!n||!D.ZK.length)return{pre:raw,c:[]};
-  const UW=uwOf('zh'),t9=/^[2-9']+$/.test(s),E=Array.from({length:n},()=>[]);
+  const UW=uwOf('zh'),t9=/[2-9]/.test(s)&&/^[2-9a-z']+$/.test(s),E=Array.from({length:n},()=>[]);
   for(let p=0;p<n;p++){
     if(s[p]==="'"){E[p].push({s:'',c:0,q:p+1,L:'',R:'',u:''});continue}
     zhEdges(s,p,t9,E,e=>{if(!p&&e.q===n)e.L='';E[p].push(e)});
@@ -722,7 +725,7 @@ function zhConvert(raw){
   if(nb[0]&&nb[0].path.length>1)put([nb[0].path[0]],nb[0].path[0].q);
   const cnt={};for(const e of E[0].filter(e=>!e.rawc&&e.q<n).sort((a,b)=>b.q-a.q||a.c-b.c)){cnt[e.q]=(cnt[e.q]||0)+1;if(cnt[e.q]<=60)put([e],e.q);if(c.length>150)break}
   const pre=nb[0]?nb[0].path.map(e=>e.u).filter(Boolean).join("'"):raw;
-  return{pre,c};
+  return{pre,c,f:nb[0]?nb[0].c:1e9};
 }
 const zb=s=>{const h=D.hist.get('z|'+s);return h?Math.min(130,45+25*h):0};
 
@@ -741,7 +744,7 @@ function fullPY(seg){
 }
 /* 从 p 开始能不能对上：0 全拼，1 首字母或只打了一半，2 还没打完 */
 function uwMatch(s,p,r,t9){
-  const n=s.length,out=[],cv=y=>t9?[...y].map(KEY9).join(''):y;
+  const n=s.length,out=[],cv=y=>t9?[...y].map(KEY9).join(''):y;if(t9&&/[a-z]/.test(s))return out;
   (function go(q,i,ab){
     while(s[q]==="'")q++;
     if(i===r.length){out.push([q,ab?1:0]);return}
@@ -1099,14 +1102,117 @@ function hand({c,e},o={}){
   return{pre:'',c:r};
 }
 
+/* ---------- 按偏了 ----------
+   手指按到旁边的键、多碰了一下、两个键按反了。把可能的样子都试一遍，挑出拼得通的读音。
+   near[i]：第 i 下按的位置离旁边哪几个键近 [[字母, 代价], …]，没有就当按在正中间。代价的单位是「不太可能的程度」 */
+const SLIP=2.4,SLA={};
+const slipAlts=(c,nr)=>nr&&nr.length?nr:SLA[c]||(SLA[c]=Object.keys(EKEY).filter(b=>b!==c&&eNear(c,b)).map(b=>[b,EKEY[b][1]===EKEY[c][1]?1:1.7]));
+/* 拼音拆成音节要多勉强。d 是说不通的地方有几处 */
+const syCost=()=>{if(!D.syc){D.syc=new Map();for(const l of zkids(D.zt).values())for(const [y,k] of l)if(k.i>=0&&PY.has(y))D.syc.set(y,Math.max(0,Math.min(3,(zhAt(k.i)[0].c-420)/160))+(y.length===1?1.5:0));D.syp=new Set();for(const y of D.syc.keys())for(let i=1;i<y.length;i++)D.syp.add(y.slice(0,i))}return D.syc};
+function zhSeg(s){
+  /* 每个位置记两种走法：0 前一个是全拼，1 前一个是只打了首字母。整句都是首字母很平常，全拼里夹一个首字母就可疑 */
+  const Y=syCost(),n=s.length,B=[[{c:0,d:0,o:'',ab:0,b:[]}]];
+  const go=(p,q,c,d,t,ab,pt)=>{for(const b of B[p]){if(!b)continue;const x=b.c+c+(p&&ab!==undefined&&b.ab!==ab?1.3:0),k=ab??b.ab,Q=B[q]||(B[q]=[]);if(!Q[k]||Q[k].c>x)Q[k]={c:x,d:b.d+d,o:b.o+(b.o&&t?"'":'')+t,ab:k,pt,b:d?[...b.b,p]:b.b}}};
+  for(let p=0;p<n;p++){if(!B[p])continue;if(s[p]==="'"){go(p,p+1,0,0,'');continue}
+    for(let l=1;l<7&&p+l<=n;l++){const y=s.slice(p,p+l),v=Y.get(y);if(v!==undefined)go(p,p+l,.35+v,0,y,0);if(p+l===n&&D.syp.has(y))go(p,n,1+(l===1?.2:0),0,y,l===1?undefined:0,1)}
+    const c=s[p];if(/[zcs]/.test(c)&&s[p+1]==='h')go(p,p+2,2.2,1,c+'h',1);go(p,p+1,/[iuv]/.test(c)?7:/[aoe]/.test(c)?4:2.4,1,c,1)}
+  const E=B[n],b=!E[1]||E[0]&&E[0].c<=E[1].c?E[0]:E[1];return{...b,all:b.o.split("'").every(x=>x.length<2||/^[zcs]h$/.test(x))};
+}
+/* 罗马字拆成假名 */
+const JAP=(()=>{let S=null;return()=>{if(!S){S=new Set();for(const k in ROMA)for(let i=1;i<k.length;i++)S.add(k.slice(0,i))}return S}})();
+function jaSeg(s){
+  const n=s.length,B=[{c:0,d:0,o:'',b:[]}],go=(p,q,c,d,t,pt)=>{const b=B[p],x=b.c+c;if(!B[q]||B[q].c>x)B[q]={c:x,d:b.d+d,o:b.o+t,pt,b:d?[...b.b,p]:b.b}};
+  for(let p=0;p<n;p++){if(!B[p])continue;
+    for(const [k,q] of kanaEdges(s,p,'',false))go(p,q,(k==='っ'?.5:k==='ん'?.3:/[ぁぃぅぇぉゎヴゔ]/.test(k)?2.2:.2),0,k);
+    if(JAP().has(s.slice(p))&&!/^(?:[aiueo]|n$)/.test(s.slice(p)))go(p,n,.7,0,s.slice(p),1);
+    go(p,p+1,5,1,s[p])}
+  return B[n];
+}
+/* 改一处、两处、三处以后最说得通的几种。每个 {s, e:改动的代价, g:拆出来的样子, t:合计} */
+function slips(s,near,seg,rounds){
+  const seen=new Map(),out=[],base=seg(s);seen.set(s,0);let beam=[{s,n:near||[],e:0,g:base}];
+  /* 拼得通的长句就不猜了；说不通的只看第一处附近几个字母，不用整句都试 */
+  if(!base.d&&s.length>22)return{base,l:[]};
+  for(let r=0;r<rounds;r++){
+    const nx=[];
+    for(const b of beam){const w=b.s,N=b.n,L=w.length,at=b.g.b,lo=at.length&&L>8?at[0]-5:0,hi=at.length&&L>8?at[0]+4+(at[1]<at[0]+4?2:0):L;
+      const add=(t,n,e)=>{e+=b.e;if(t.length<1||(seen.get(t)??99)<=e)return;seen.set(t,e);const g=seg(t),x={s:t,n,e,g,t:e+g.c};nx.push(x)};
+      for(let i=Math.max(0,lo);i<L&&i<=hi;i++){if(w[i]==="'")continue;
+        for(const [c,k] of slipAlts(w[i],N[i])){const n=N.slice();n[i]=null;add(w.slice(0,i)+c+w.slice(i+1),n,SLIP+k)}
+        if(i+1<L&&w[i+1]!==w[i]&&w[i+1]!=="'"){const n=N.slice();n[i]=N[i+1];n[i+1]=N[i];add(w.slice(0,i)+w[i+1]+w[i]+w.slice(i+2),n,SLIP+2)}
+        /* 多碰了一下：和前后一样，或者就在旁边 */
+        if(L>1){const q=[w[i-1],w[i+1]].some(c=>c&&(c===w[i]||eNear(c,w[i])));if(q){const n=N.slice();n.splice(i,1);add(w.slice(0,i)+w.slice(i+1),n,SLIP+(w[i]===w[i-1]||w[i]===w[i+1]?1:1.7))}}
+      }}
+    out.push(...nx);beam=nx.sort((a,b)=>a.t-b.t).slice(0,7);if(!beam.length||beam[0].g.d===0&&!r&&base.d<2)break;
+  }
+  const S=new Set();return{base,l:out.sort((a,b)=>a.t-b.t).filter(x=>!S.has(x.s)&&S.add(x.s))};
+}
+/* 前面全拼、后面只打首字母（zenm'd → 怎么打），是平常的打法，不是按错 */
+const ZHAB=/^(?:[a-z]{2,}')*(?:[b-df-hj-np-tw-z]|[zcs]h)(?:'(?:[b-df-hj-np-tw-z]|[zcs]h))*$/;
+/* 整个词典里有没有这个词，有的话多常用 */
+const zhWhole=o=>{const i=lower(D.ZK,o,0,D.ZK.length);return D.ZK[i]===o?zhAt(i)[0].c:-1};
+/* y 比 x 只多一个字母（ju → jiu） */const miss1=(x,y)=>{if(y.length!==x.length+1||y[0]!==x[0])return false;let i=0;for(const c of y)if(c===x[i])i++;return i===x.length};
+function zhSlip(raw,r,near){
+  const s=raw.toLowerCase(),n=s.length;if(n<2||n>64||!/^[a-z']+$/.test(s)||!D.ZK.length)return r;
+  const b0=zhSeg(s);if(b0.all)return r; /* 全是首字母：不猜 */
+  const {base,l}=slips(s,near,zhSeg,n>5?3:n>3?2:1),K=60,add=[],rem=D.raw.has('z:'+s),lit=!rem&&literal(raw,s),ok=v=>!v.g.d||n>8&&v.g.d<base.d;
+  if(!rem&&!lit&&base.d)for(const v of l.filter(v=>ok(v)&&v.t<base.c-.4).slice(0,n>14?3:n>10?4:5)){const x=zhConvert(v.s);if(!x.c.length)continue;add.push({f:x.f+K*v.e,v,c:x.c.filter(c=>c.q===v.s.length).slice(0,2)})}
+  /* 拼得通，但是词典里没有这个词；改一个键就有 */
+  const two=/'/.test(base.o),k0=two?zhWhole(base.o):0,W=[];
+  if(two)for(const v of l.filter(v=>!v.g.d&&!v.g.pt&&v.e<5.2&&/'/.test(v.g.o)).slice(0,40)){const c=zhWhole(v.g.o);if(c>=0)W.push([c+K*v.e,v])}W.sort((a,b)=>a[0]-b[0]);
+  if(!rem&&!lit&&!base.d&&!base.pt&&k0<0)for(const [f,v] of W.slice(0,3)){const x=zhAt(lower(D.ZK,v.g.o,0,D.ZK.length))[0];add.push({f,v,c:[{t:x.s,seg:[{s:x.s,r:v.g.o}]}],low:1})}
+  add.sort((a,b)=>a.f-b.f);
+  const have=new Set(r.c.slice(0,3).map(c=>c.t));let at=add[0]&&!add[0].low&&!ZHAB.test(base.o)&&add[0].f<r.f+40?0:1;
+  for(const a of add.slice(0,3))for(const c of a.c.slice(0,a===add[0]?2:1)){if(have.has(c.t))continue;have.add(c.t);const j=r.c.findIndex(z=>z.t===c.t);if(j>=0)r.c.splice(j,1);r.c.splice(at++,0,{t:c.t,q:n,seg:c.seg,tag:'fix',to:a.v.s})}
+  /* 读音：点一下就按那个读音来。先是猜的，再是接着可能要打的 */
+  const rd=[],S=new Set([s.replace(/'/g,''),base.o.replace(/'/g,'')]),put=(o,v)=>{const k=v.replace(/'/g,'');if(S.has(k)||rd.length>7)return;S.add(k);rd.push([o,v])};
+  add.forEach(a=>put(a.v.g.o,a.v.s));
+  const last=base.o.split("'").pop(),head=s.slice(0,n-last.length);
+  if(!base.d&&last&&n<14)[...syCost()].filter(([y])=>y!==last&&(y.startsWith(last)||last.length>1&&miss1(last,y))).sort((a,b)=>a[1]-b[1]).slice(0,two?2:5).forEach(([y])=>put(base.o.slice(0,base.o.length-last.length)+y,head+y));
+  if(two)W.slice(0,5).forEach(([,v])=>put(v.g.o,v.s));else l.filter(v=>!v.g.d&&!v.g.pt&&v.e<5).sort((a,b)=>a.t-b.t).slice(0,6).forEach(v=>put(v.g.o,v.s));
+  if(base.d)l.filter(v=>ok(v)&&!v.g.pt&&v.t<base.c).slice(0,5).forEach(v=>put(v.g.o,v.s));
+  r.rd=rd;return r;
+}
+const kbest=k=>{const i=lower(D.R,k,0,D.R.length);return D.R[i]===k?Math.max(0,Math.min(...entriesAt(i).map(e=>e.c-deckBonus(e)))):-1};
+const JALOW=5500;
+function jaSlip(raw,r,near,opt){
+  const s=raw.toLowerCase(),n=s.length;if(opt.pure||n<2||n>70||!/^[a-z-]+$/.test(s))return r;
+  const {base,l}=slips(s,near,jaSeg,n>6?3:n>4?2:1),K=520,add=[],rem=D.raw.has(s),lit=!rem&&(literal(raw,s)||D.enSet?.has(s)),go=!rem&&!lit;
+  if(go&&!r.ok&&base.d)for(const v of l.filter(v=>v.g.d<base.d).slice(0,n>14?2:4)){const x=jaConvert(v.s);if(!x.ok)continue;add.push({f:x.f+K*v.e,v,c:x.c.filter(c=>c.q===v.s.length&&!/more|part/.test(c.tag)).slice(0,2)})}
+  const own=base.d||base.pt?-1:kbest(r.kana),W=[];
+  for(const v of l.filter(v=>!v.g.d&&!v.g.pt&&v.e<5.2&&!/^[ぁぃぅぇぉゃゅょっ]/.test(v.g.o)).slice(0,60)){const c=kbest(v.g.o);if(c>=0)W.push([c+K*v.e,v])}W.sort((a,b)=>a[0]-b[0]);
+  /* 拼得通，但是词典里没有；或者最后剩一个没打完的字母。改一个键就有的，放在第二个 */
+  /* 按中文拼音打的（keai → 可愛），不算按错 */const py=r.c[0]&&r.c[0].seg.length===1&&r.c[0].seg[0].k!=='ro';
+  if(go&&!base.d&&own<0&&n>3&&!py)for(const [f,v] of W.slice(0,2)){const x=jaConvert(v.s);add.push({f,v,c:x.c.filter(c=>c.q===v.s.length).slice(0,1),low:1})}
+  add.sort((a,b)=>a.f-b.f);
+  /* 拼得通但是词典里没有、整句又很别扭（あろが頭），改过的排第一 */
+  const have=new Set(r.c.slice(0,3).map(c=>c.t));let at=add[0]&&(!add[0].low||n>5&&r.c[0]&&r.c[0].seg.length>1&&add[0].f<r.f-JALOW)?0:1;
+  for(const a of add.slice(0,3))for(const c of a.c){if(have.has(c.t))continue;have.add(c.t);const j=r.c.findIndex(z=>z.t===c.t);if(j>=0)r.c.splice(j,1);r.c.splice(at++,0,{...c,q:n,tag:'fix',to:a.v.s})}
+  const rd=[],S=new Set([r.kana]),put=(o,v)=>{if(S.has(o)||rd.length>7||/[a-z]/.test(o))return;S.add(o);rd.push([o,v])};
+  add.forEach(a=>put(a.v.g.o,a.v.s));for(const c of r.c)if(c.tag==='fix'&&c.seg.every(g=>g.r)){const k=c.seg.map(g=>g.r).join('');if(/^[ぁ-ヿ]+$/.test(k))put(hira(k),hira(k))}
+  /* 能当中文拼音讲得通的（mianqiang），不猜罗马字 */
+  if(!(base.d&&r.ok))W.slice(0,6).forEach(([,v])=>put(v.g.o,v.s));
+  r.rd=rd;return r;
+}
+/* 老九键左边那一列：接下来这几个数字能拼出哪些音节 */
+const t9=raw=>{const r=zhConvert(raw);r.rd=t9Read(raw,r.pre);return r};
+function t9Read(raw,pre){
+  const s=raw.toLowerCase(),m=/^((?:[a-z]+'?)*)([2-9]*)/.exec(s);if(!m||!m[2])return[];
+  const Y=syCost(),d=m[2],o=[];for(const [y,c] of Y){const k=[...y].map(KEY9).join('');if(d.startsWith(k))o.push([y,c-k.length*1.6,k.length])}
+  o.sort((a,b)=>a[1]-b[1]);const one=[...T9L[d[0]]].filter(c=>!/[iuv]/.test(c)&&!o.some(x=>x[0]===c)),h=/^[zcs]$/;
+  const r=o.map(x=>x[0]).concat(d[1]==='4'?one.filter(c=>h.test(c)).map(c=>c+'h'):[],one);
+  /* 现在猜的那个放最上面 */const now=pre.split("'")[(m[1].match(/[a-z]+'?/g)||[]).length],k=r.indexOf(now);if(k>0){r.splice(k,1);r.unshift(now)}
+  return r.slice(0,24).map(y=>[y,m[1]+y+"'"+d.slice(y.length)]);
+}
+
 /* 词书：按等级和顺序取词 */
 function book(lv){if(EBK.includes(lv))return enBook(lv);const l=lv==='x'?[]:D.deck.filter(d=>d.lv===lv).sort((a,b)=>a.o-b.o);return l.map(d=>keyOf(d))}
 const sampleWords=(lv,n)=>shuf(D.deck.filter(d=>d.lv===lv&&!d.w.includes('〜'))).slice(0,n).map(d=>info(d));
 
 /* ---------- 对外接口 ---------- */
 const API={
-  ja:(raw,opt)=>{const r=jaConvert(raw,opt);r.c=r.c.map(c=>({...c,ruby:c.seg.flatMap(g=>align(g.s,g.r)).map(x=>x.slice(0,2))}));return r},
-  zh:(raw,o)=>{const m=o&&o.m;return m==='wb'||m==='sk'?codeOf(m,raw):m==='sp'?spConvert(raw):zhConvert(raw)},hand,hasCode:k=>!!CT[k],
+  ja:(raw,opt)=>{const r=jaSlip(raw,jaConvert(raw,opt),opt&&opt.near,opt&&opt.noslip?{pure:1}:opt||{});r.c=r.c.map(c=>({...c,ruby:c.seg.flatMap(g=>align(g.s,g.r)).map(x=>x.slice(0,2))}));return r},
+  zh:(raw,o)=>{const m=o&&o.m;return m==='wb'||m==='sk'?codeOf(m,raw):m==='sp'?spConvert(raw):m==='9'?t9(raw):o&&o.noslip?zhConvert(raw):zhSlip(raw,zhConvert(raw),o&&o.near)},hand,hasCode:k=>!!CT[k],
   loadCode:async k=>{if(!CT[k])loadCode(k,await getText(k+'.txt'));return true},en:enConvert,enWords,enCheck,enNext,zhToEn,
   words:(seg)=>words(seg),analyze,cut,zhToJa,zhWords,detail,quiz,search,sampleWords,book,
   brief:k=>{if(k.startsWith('e:'))return enInfo(k.slice(2));const d=byKey(k);if(!d)return null;const e=!d.x&&D.exs?D.exs[d.id][1][0]:null;return{...info(d),face:[d.w,...d.alt].find(x=>[...x].some(isKanji))||d.w,ex:e||null}},kana:s=>plainKana(s),
@@ -1125,7 +1231,7 @@ async function boot(get,step){
   const [en,ext,ex,ew,jd,nx]=await Promise.all(['en.txt','ext.txt','examples.json','ew.txt','jd.txt','nx.txt'].map(get));
   loadExt(ext);D.exs=JSON.parse(ex);loadEn(en,ew,jd,nx);step('all');
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={API,boot,D,jaConvert,align,deinflect,lookup,conj,howToType,hira,kata,analyze,words,cut,loadCode,SP,spFull};
+if(typeof module!=='undefined'&&module.exports)module.exports={fullPY,zhSeg,jaSeg,slips,API,boot,D,jaConvert,align,deinflect,lookup,conj,howToType,hira,kata,analyze,words,cut,loadCode,SP,spFull};
 else if(typeof self!=='undefined'&&self.importScripts){
   const total={};let got=0;
   const get=async f=>{

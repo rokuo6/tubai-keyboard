@@ -29,6 +29,10 @@ class Page extends WebView {
     static final String HOST = "appassets.androidplatform.net";
     final boolean ime;
     Runnable onDead;
+    /** 有手指碰到键盘 */
+    Runnable onTouch;
+    /** 页面进程是自己崩的（true），还是被系统关的（false） */
+    boolean crashed;
 
     Page(Context c, boolean ime, Host host) {
         super(c);
@@ -86,6 +90,18 @@ class Page extends WebView {
         super.onWindowFocusChanged(true);
         super.onFocusChanged(true, View.FOCUS_DOWN, null);
     }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (onTouch != null && e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) onTouch.run();
+        return super.dispatchTouchEvent(e);
+    }
+
+    /** 页面卡死了：把它的进程关掉，随后 onRenderProcessGone 会来，在那里重开。老一点的安卓没有这个办法，返回 false */
+    boolean kill() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false;
+        android.webkit.WebViewRenderProcess r = getWebViewRenderProcess();
+        return r != null && r.terminate();
+    }
+
     @Override public boolean hasWindowFocus() { return ime || super.hasWindowFocus(); }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(ime || f); }
     @Override protected void onFocusChanged(boolean f, int d, Rect r) { super.onFocusChanged(ime || f, d, r); }
@@ -125,6 +141,7 @@ class Page extends WebView {
 
         /** 手机内存不够时，页面进程可能被系统关掉。重新开一个，不要让整个键盘崩掉 */
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            crashed = d != null && d.didCrash();
             if (onDead != null) onDead.run();
             return true;
         }

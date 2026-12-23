@@ -16,6 +16,7 @@ const mock=o=>{
   window.__caret=(s,e=s)=>{F.s=s;F.e=e;upd()};
   window.__start=(k={},again=false)=>{Object.assign(F,{kind:'text',go:'',priv:false},k);const b=F.kind==='pass'?['','','']:[F.t.slice(0,F.s),F.t.slice(F.s,F.e),F.t.slice(F.e)];IME.start({kind:F.kind,again,priv:F.priv,seq:F.seq,go:F.go,b:b[0],s:b[1],a:b[2]})};
   window.TubaiHost={
+    note:s=>log.push(['note',s]),log:()=>JSON.stringify(['12-23 14:02:11　键盘页面没有反应，重开了','12-23 13:58:40　系统记录：页面因为手机内存不够被关了，占内存 412 MB']),low:()=>!!window.__low,appSettings:()=>log.push(['appSettings']),
     dark:()=>!!o.dark,bar:(c,d)=>{window.__bar=[c,d]},tap:()=>{window.__tap++},
     getApi:()=>localStorage.getItem('__api')||'',setApi:s=>{localStorage.setItem('__api',s);return true},
     copy:t=>{window.__clip=t},paste:()=>window.__clip,

@@ -65,6 +65,16 @@ class Host {
         main.post(new Runnable() { @Override public void run() { Page p = page; if (p != null) p.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); } });
     }
 
+    /* ---------- 键盘记录：只记「什么时候、出了什么事」，不记打的字 ---------- */
+    @JavascriptInterface public void note(String s) { Diary.add(app, s); }
+    @JavascriptInterface public String log() { return Diary.all(app); }
+    /** 手机内存是不是紧了 */
+    @JavascriptInterface public boolean low() {
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        ((android.app.ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);
+        return m.lowMemory || m.availMem < m.totalMem / 5;
+    }
+
     /* ---------- 密钥 ---------- */
     @JavascriptInterface public String getApi() { return Vault.get(app); }
     @JavascriptInterface public boolean setApi(String s) {
@@ -194,6 +204,8 @@ class Host {
         return 0;
     }
     @JavascriptInterface public void imeSettings() { go(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)); }
+    /** 系统里「兔白」自己的设置页：省电、后台都在那里 */
+    @JavascriptInterface public void appSettings() { go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", app.getPackageName(), null))); }
     @JavascriptInterface public void picker() { main.post(new Runnable() { @Override public void run() { imm().showInputMethodPicker(); } }); }
 
     void go(final Intent i) {

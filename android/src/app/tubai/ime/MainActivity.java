@@ -23,6 +23,8 @@ public class MainActivity extends Activity {
     /** 键盘要打开的那一页 */
     static volatile String next;
     private int fileId;
+    /** 正在看这个界面 */
+    private boolean front, dead;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -32,6 +34,7 @@ public class MainActivity extends Activity {
         next = null;
         root = new FrameLayout(this);
         setContentView(root);
+        Diary.watch(this);
         host = new Host(this);
         host.act = this;
         make();
@@ -41,12 +44,15 @@ public class MainActivity extends Activity {
         page = new Page(this, false, host);
         host.page = page;
         page.onDead = new Runnable() { @Override public void run() {
-            root.post(new Runnable() { @Override public void run() { if (isDestroyed()) return; root.removeAllViews(); page.destroy(); make(); } });
+            root.post(new Runnable() { @Override public void run() { if (isDestroyed() || dead) return; dead = true; if (front) again(); } });
         } };
         root.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.requestFocus();
         route();
     }
+
+    /** 页面被系统关了，重新开。放在后台的时候先不开，省内存 */
+    private void again() { dead = false; root.removeAllViews(); page.destroy(); make(); }
 
     /** 从键盘点过来的，要打开哪一页。页面没载入完就隔一会儿再试 */
     private void route() {
@@ -64,8 +70,8 @@ public class MainActivity extends Activity {
         if (next != null) { go = next; next = null; route(); }
     }
 
-    @Override protected void onResume() { super.onResume(); page.onResume(); page.js("TubaiNative.resume()"); }
-    @Override protected void onPause() { page.js("Voice.stop()"); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); front = true; if (dead) again(); page.onResume(); page.js("TubaiNative.resume()"); }
+    @Override protected void onPause() { front = false; page.js("Voice.stop()"); super.onPause(); }
     @Override protected void onDestroy() { host.page = null; host.act = null; root.removeAllViews(); page.destroy(); super.onDestroy(); }
 
     @Override public void onConfigurationChanged(Configuration c) {

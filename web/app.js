@@ -22,7 +22,7 @@ const pick1=a=>a[Math.random()*a.length|0],shuffle=a=>{a=[...a];for(let i=a.leng
 const noTone=s=>(s||'').normalize('NFD').replace(/ü/g,'v').replace(/[\u0300-\u0307\u0309-\u036f]/g,'').replace(/u\u0308/g,'v');
 
 /* ---------- 设置 ---------- */
-const DEF={book:5,bookja:5,goal:8,voice:'3',theme:'sys',color:'',lang:'ja',langAI:'zh',lja:'26',lzh:'26',len:'26',hw:false,hwAI:false,hwu:false,feed:true,kh:44,small:false,strip:true,furi:true,fuzzy:true,vib:true,snd:false,emo:true,ennext:true,track:true,auto:true,tools:['more','clip','phr','kao','fav','dic']};
+const DEF={book:5,bookja:5,goal:8,voice:'3',theme:'sys',color:'',lang:'ja',langAI:'zh',lja:'26',lzh:'26',len:'26',hw:false,hwAI:false,hwu:false,feed:true,kh:44,small:false,strip:true,furi:true,fuzzy:true,slip:true,vib:true,snd:false,emo:true,ennext:true,track:true,auto:true,tools:['more','clip','phr','kao','fav','dic']};
 /* 教程里临时换的设置，不写进存档 */
 const CFGX={};
 const cfg=k=>k in CFGX?CFGX[k]:Store.get('set',k,DEF[k]),setCfg=(k,v)=>Store.set('set',k,v);
@@ -56,23 +56,47 @@ new MutationObserver(theme).observe(document.documentElement,{attributes:true,at
 
 const NV=window.TubaiNative||null;
 /* ---------- 引擎 ---------- */
+/* 引擎在另一条线上跑。它没载入成功、或者忽然没有回音了，就关掉重新开一个，没做完的事重做一遍。
+   安装包里的软件放到后台一会儿，也先把它的引擎关掉：词典很占内存，内存不够的时候系统会把键盘一起关了 */
 const Eng=(()=>{
-  const w=new Worker('engine.js'),wait=new Map(),st={};let n=0;const TOTAL=14.1e6,bar=[];
-  const need=['ja','mix','zh','all'];for(const k of need){st[k]={};st[k].p=new Promise(r=>st[k].r=r)}
-  w.onmessage=({data:d})=>{
-    if(d.id){const x=wait.get(d.id);wait.delete(d.id);if(x)d.err?x[1](new Error(d.err)):x[0](d.r);return}
-    if(d.got)bar.forEach(f=>f(Math.min(.99,d.got/TOTAL)));
-    if(d.step){st[d.step].ok=true;st[d.step].r()}
-    if(d.fail)bar.forEach(f=>f(-1));
+  const wait=new Map(),st={},need=['ja','mix','zh','all'],bar=[],TOTAL=14.1e6;let w=null,n=0,fails=0,dead=0,cold=true,back=null,quiet=0,dog=0,pLoad=1,pRun=1;
+  for(const k of need){st[k]={};st[k].p=new Promise(r=>st[k].r=r)}st.any={now:true};
+  /* 重新开的引擎，要等那件事用得到的词典载入好了再交给它 */
+  const AT={kana:'any',ja:'mix',words:'mix',analyze:'mix',cut:'mix',zhToJa:'mix',hand:'mix',hist:'mix',raws:'mix',uws:'mix',learn:'mix',learnWord:'mix',forget:'mix',fuzzy:'mix',clear:'mix',zh:'zh',hasCode:'zh',loadCode:'zh'};
+  const post=(id,q)=>{if(q.sent||!w||!cold&&!st[AT[q.fn]||'all'].now)return;q.sent=true;w.postMessage({id,fn:q.fn,args:q.args})};
+  const spawn=()=>{
+    if(w){w.onmessage=w.onerror=null;w.terminate()}
+    const x=w=new Worker('engine.js');for(const k of need)st[k].now=false;quiet=0;watch();
+    x.onmessage=({data:d})=>{
+      if(x!==w)return;quiet=0;
+      if(d.id){pRun=1;const q=wait.get(d.id);wait.delete(d.id);if(q)d.err?q.rej(new Error(d.err)):q.res(d.r);return}
+      if(d.got)bar.forEach(f=>f(Math.min(.99,d.got/TOTAL)));
+      if(d.step){const s=st[d.step];s.now=s.ok=true;s.r();if(d.step==='all')fails=0;
+        if(!cold){/* 学过的词先重新告诉它 */if(d.step==='mix'&&back)back();for(const [id,q] of wait)post(id,q)}}
+      if(d.fail)broke();
+    };
+    x.onerror=()=>x===w&&broke();
   };
-  w.onerror=()=>bar.forEach(f=>f(-1));
-  return{call:(fn,...args)=>new Promise((res,rej)=>{const id=++n;wait.set(id,[res,rej]);w.postMessage({id,fn,args})}),stage:k=>st[k].p,ready:k=>!!st[k].ok,onLoad:f=>bar.push(f)};
+  const redo=()=>{cold=false;dead=0;for(const q of wait.values())q.sent=false;spawn()};
+  const broke=()=>{if(++fails>4){dead=Date.now();bar.forEach(f=>f(-1));return}setTimeout(redo,fails*700)};
+  /* 看门的：有事交出去了，六秒没有任何回音，就是坏了。载入的时候慢一点，等二十八秒。
+     数次数，不看钟：手机睡着的时候钟也在走。
+     重开一次，下回就多等一倍：特别慢的手机不会还没载完又被重开 */
+  const watch=()=>{clearTimeout(dog);dog=setTimeout(()=>{if(!w||dead||st.all.now&&!wait.size)return;if(++quiet<(st.all.now?3*pRun:14*pLoad))return watch();if(st.all.now)pRun=Math.min(8,pRun*2);else pLoad=Math.min(16,pLoad*2);NV&&NV.host.note&&NV.host.note('词典没有回音，重新开了一个');redo()},2000)};
+  spawn();
+  return{call:(fn,...args)=>new Promise((res,rej)=>{const id=++n,q={res,rej,fn,args};if(!wait.size){quiet=0;watch()}wait.set(id,q);if(!w||dead&&Date.now()-dead>8000){fails=0;redo()}else post(id,q)}),
+    stage:k=>st[k].p,ready:k=>!!st[k].ok,onLoad:f=>bar.push(f),again:f=>{back=f},on:()=>!!w,wake:()=>{if(!w)redo()},
+    sleep:()=>{if(!w||wait.size||!st.all.now)return false;w.onmessage=w.onerror=null;w.terminate();w=null;return true},
+    /* 只在测试里用：装作引擎忽然没了 */ _kill:()=>w.terminate()};
 })();
 const eng=Eng.call;
+/* 软件在后台：手机内存紧就半分钟后、不紧就五分钟后，让引擎歇着。回来马上重新载入 */
+if(NV&&!NV.ime){let t=0;const low=()=>{try{return!!NV.host.low()}catch(e){return false}};
+  document.addEventListener('visibilitychange',()=>{clearTimeout(t);if(!document.hidden)return Eng.wake();let k=0;const go=()=>{if(document.hidden&&!((++k>=10||low())&&Eng.sleep())&&k<40)t=setTimeout(go,30000)};t=setTimeout(go,30000)})}
 /* 安装包里，键盘和软件各有一份引擎和存档，一边改了另一边跟上 */
 Store.onChange((n,ks)=>{const g=k=>Store.get(n,k,null);
   if(n==='set'){theme();if(typeof KB!=='undefined'&&!KB.raw())KB.refresh();return}
-  if(!Eng.ready('mix'))return;
+  if(!Eng.ready('mix')||!Eng.on())return;
   if(n==='uw')eng('uws',ks.map(k=>[k,g(k)]));if(n==='hist')eng('hist',ks.map(k=>[k,g(k)||0]));if(n==='raw')eng('raws',ks.map(k=>{const v=g(k);return v&&v.t?[k,v.t,v.s]:[k,'']}))});
 
 /* ---------- 日期 ---------- */
@@ -436,6 +460,7 @@ function mePage(){
   <button class="row" data-a="color"><span class="g">主题色</span><i class="sq"></i><span class="v">${(COLORS.find(x=>x[1]===cfg('color'))||['自选'])[0]}</span></button>
   <div class="sec">键盘</div>
   <button class="row" data-a="kbset"><span class="g">键盘编辑</span>${ic('next')}</button>
+  ${NV?`<button class="row" data-a="stuck"><span class="g">键盘打不出字的时候</span>${ic('next')}</button>`:''}
   <button class="row" data-a="phr"><span class="g">常用语</span><span class="v">${phrases().length||''}</span></button>
   ${sw('track','记录不会的词','不会读的日语、拼错的英语')}
   <button class="row" data-a="ai"><span class="g">AI 助手</span>${ic('next')}</button>
@@ -469,7 +494,7 @@ ACT.color=()=>{
   $('.cg',el).onclick=e=>{const b=e.target.closest('[data-col]');if(!b)return;setCfg('color',b.dataset.col);[h,s,v]=Hue.hsv(b.dataset.col||RED);theme();draw()};draw();
   stack[stack.length-1].onClose=()=>{if(tab==='me')showTab('me',true)};
 };
-ACT.kbset=()=>{const el=openOver(barH('键盘编辑')+`<div class="body">${KB.layH()}<p class="pad sm">按住键盘右下角的「中日英」，滑一下，就能选中文、日语、英文、手写。手写不用分语言，三种都认。</p><p class="pad sm" style="padding-top:0">五笔不知道的码按 z，笔画不确定就按 ＊。</p><div class="row"><span class="g">按键高度</span><input type="range" id="khr" min="38" max="58" value="${cfg('kh')}" aria-label="按键高度"></div>${sw('small','小假名一行','日语 26 键上面多一行 っゃゅょん')}${sw('strip','释义条','候选词上面显示中文意思')}${sw('furi','候选词标读音')}${sw('emo','候选里带表情')}${sw('ennext','英文联想下一个词','打完一个词，候选栏里列出常接在后面的词')}${sw('fuzzy','模糊音','zh/z、sh/s、n/l、前后鼻音不分也能打')}${sw('vib','按键震动')}${sw('snd','按键声音')}<div class="sec">工具栏放哪些，点一下加上或拿掉</div><div class="tl">${Object.entries(KB.TOOLS).map(([k,n])=>`<button data-a="tl" data-v="${k}" class="${cfg('tools').includes(k)?'on':''}">${n}</button>`).join('')}</div><button class="row" data-a="uw"><span class="g">我自己的词</span>${ic('next')}</button><button class="row" data-a="wipe"><span class="g">清空输入记忆<br><small>候选词回到初始顺序，学习记录不受影响</small></span></button><div class="pad"><input class="t" data-kb inputmode="none" id="kbtry" autocomplete="off" aria-label="试打" placeholder="点这里试打"></div></div>`);
+ACT.kbset=()=>{const el=openOver(barH('键盘编辑')+`<div class="body">${KB.layH()}<p class="pad sm">按住键盘右下角的「中日英」，滑一下，就能选中文、日语、英文、手写。手写不用分语言，三种都认。</p><p class="pad sm" style="padding-top:0">五笔不知道的码按 z，笔画不确定就按 ＊。</p><div class="row"><span class="g">按键高度</span><input type="range" id="khr" min="38" max="58" value="${cfg('kh')}" aria-label="按键高度"></div>${sw('small','小假名一行','日语 26 键上面多一行 っゃゅょん')}${sw('strip','释义条','候选词上面显示中文意思')}${sw('furi','候选词标读音')}${sw('emo','候选里带表情')}${sw('ennext','英文联想下一个词','打完一个词，候选栏里列出常接在后面的词')}${sw('fuzzy','模糊音','zh/z、sh/s、n/l、前后鼻音不分也能打')}${sw('slip','按偏了也认','手指按到旁边的键，也猜你想打的。候选上面那一排是读音，点一个就换')}${sw('vib','按键震动')}${sw('snd','按键声音')}<div class="sec">工具栏放哪些，点一下加上或拿掉</div><div class="tl">${Object.entries(KB.TOOLS).map(([k,n])=>`<button data-a="tl" data-v="${k}" class="${cfg('tools').includes(k)?'on':''}">${n}</button>`).join('')}</div><button class="row" data-a="uw"><span class="g">我自己的词</span>${ic('next')}</button><button class="row" data-a="wipe"><span class="g">清空输入记忆<br><small>候选词回到初始顺序，学习记录不受影响</small></span></button><div class="pad"><input class="t" data-kb inputmode="none" id="kbtry" autocomplete="off" aria-label="试打" placeholder="点这里试打"></div></div>`);
   $('#khr',el).oninput=e=>{setCfg('kh',+e.target.value);KB.refresh()};KB.show($('#kbtry',el))};
 ACT.lay=(v,b)=>{const[l,x]=v.split(':');KB.setLay(x,l);$$('button',b.parentNode).forEach(z=>z.classList.toggle('on',z===b))};
 ACT.tl=(v,b)=>{let t=[...cfg('tools')];if(t.includes(v)){if(v==='more')return toast('「更多」要留着，不然回不来');t=t.filter(x=>x!==v)}else{if(t.length>5)return toast('最多放 6 个');t.push(v)}setCfg('tools',t);b.classList.toggle('on',t.includes(v));KB.refresh()};
@@ -494,4 +519,10 @@ ACT.author=()=>{
   el.addEventListener('click',async e=>{const b=e.target.closest('[data-c]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.c);toast('复制好了')}catch(x){getSelection().selectAllChildren($('.v',b));toast('没有复制权限，已经选中，自己复制一下')}});
 };
 ACT.lic=async()=>{const el=openOver(barH('许可全文')+'<div class="body pad"><pre style="white-space:pre-wrap;font-size:12px;line-height:1.5"></pre></div>');$('pre',el).textContent=await fetch('data/licenses.txt').then(r=>r.text()).catch(()=>'没有载入成功')};
+/* 只在安装包里：键盘为什么停过。只有时间和原因 */
+ACT.stuck=()=>{let l=[];try{l=JSON.parse(NV.host.log())}catch(e){}
+  const el=openOver(barH('键盘打不出字的时候')+`<div class="body pad ab"><p>键盘会自己检查。卡住了，几秒钟就会自己重开，不用管它。</p>
+  <h2>总是停下来的话</h2><p>手机「清理后台」、省电的时候，会把键盘一起关掉。在手机的设置里，把兔白的「省电」或「电池」改成「不限制」，就不容易被关。</p><button class="b" data-l="set" style="margin-top:12px">打开兔白的系统设置</button>
+  <h2>记录</h2><p>还是打不出字，就把这里截图，或者复制下来，发给作者。这里只有时间和原因，没有你打的字。</p>${l.length?`<div style="margin-top:10px;border-top:1px solid var(--line)">${l.map(x=>`<p class="sm" style="padding:9px 0;border-bottom:1px solid var(--line)">${E(x)}</p>`).join('')}</div><button class="b" data-l="copy" style="margin-top:14px">复制记录</button>`:'<p class="sm" style="margin-top:10px">还没有出过问题。</p>'}</div>`);
+  el.addEventListener('click',e=>{const k=e.target.closest('[data-l]')?.dataset.l;if(k==='set')NV.host.appSettings();if(k==='copy'){NV.copy(l.join('\n'));toast('复制好了')}})};
 ACT.about=()=>openOver(barH('关于和致谢')+`<div class="body pad ab"><p>作者：${AUTHOR.n}</p><p>看板娘：兔白</p><h2>语音</h2>${VOICES.filter(v=>v.c).map(v=>`<p lang="ja">${v.c}</p>`).join('')}<p>例句朗读来自 egg rolls 的 JLPT 牌组。</p><h2>词书、释义、例句</h2><p>egg rolls，<a href="https://github.com/5mdld/anki-jlpt-decks" target="_blank" rel="noopener">JLPT 十年真题词汇牌组</a>，CC BY-NC 4.0。只能自己学习用，不能拿去卖。这里改了排版，并接到了键盘上。</p><p>语法的说明、例句和题目是专门为这个 App 写的。</p><h2>输入法和词典</h2><p>Mozc（BSD-3-Clause），含 IPAdic / NAIST-jdic 数据</p><p>JMdict、KANJIDIC2，EDRDG，CC BY-SA 4.0</p><p>@langle 日中、日英词典，CC BY-SA 4.0，含 Wiktionary 和 Japanese WordNet</p><p>英语：ECDICT（MIT），ejdict-hand（公有领域），WordNet 3.0（普林斯顿大学），Google Books Ngram（orgtre 整理，CC BY 3.0）</p><p>日文释义：N3 以上来自日本語 WordNet（© 2009, 2010 NICT），N5、N4 是自己写的</p><p><button class="b" data-a="lic">WordNet、ECDICT 的许可全文</button></p><p>rime-pinyin-simp，Apache 2.0</p><p>中文前后词搭配：libime 的语言模型，LGPL-2.1，这里只取了常用的 20 万对</p><p>wordfreq、OpenCC（Apache 2.0），kanjium（CC BY-SA 4.0），emojibase（MIT）</p><h2>流行语</h2><p>2026 年 12 月 22 日整理，每个词都附了来源。</p><h2>手写、五笔、笔画</h2><p>手写的字形：KanjiVG（Ulrich Apel，CC BY-SA 3.0），Make Me a Hanzi（Arphic Public License），Tomoe / Tegaki 手写字典（LGPL），EMS 单线字体（SIL OFL 1.1），Hershey 字体</p><p>五笔 86 码表：rime-wubi。笔画码表：rime-stroke。都是 LGPL-3.0，这里只留了常用的字词</p><h2>汇率</h2><p>fawazahmed0/exchange-api（CC0）</p></div>`);
