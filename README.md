@@ -181,7 +181,7 @@ API 密钥不会放进存档里，换手机要重新填。
 |---|---|
 | `web/` | 键盘和学习页面 |
 | `android/` | 安卓外壳，`build.sh` 是打包命令 |
-| [`pc/`](pc) | Windows 电脑版（试用中），`build.js` 整理词库，`pack.py` 打包 |
+| [`pc/`](pc) | Windows 电脑版（试用中），`build.js` 整理词库，`pack.py` 打包，`pet/` 是桌面上的兔白 |
 | `tools/` | 整理词库、录音的脚本 |
 | `tests/` | 测试 |
 

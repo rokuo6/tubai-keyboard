@@ -527,6 +527,25 @@ function M.note(c)
   if c.seg[1].k ~= 'raw' and n <= 3 and not (#c.seg == 1 and T.part[c.t] and chars(c.t) < 3) then local f = M.lookup(c.t, r); if f then zh = M.short(f.d.zh); if f.form ~= '' then zh = zh .. '（' .. f.form .. '）' end end end
   return yomi, zh
 end
+-- 打出来的词是靠什么打的，给兔白悬浮球用：词典形|读音，用中文打的前面加 ?，有改错的加 ~
+function M.typed(c)
+  local o, g, i = {}, c.seg, 1
+  while i <= #g do
+    local hit, n
+    if not (#g > 1 and T.func[g[i].p] and T.part[g[i].s]) then
+      for j = math.min(#g, i + 5), i, -1 do
+        local s, r, rest, part = '', '', false, j > i; for k = i, j do s = s .. g[k].s; r = r .. g[k].r; if k > i then if not T.func[g[k].p] and g[k].p ~= '動' and g[k].p ~= '形' then rest = true end; if g[k].p ~= '助' then part = false end end end
+        if not (part and not ends(s, 'て') and not ends(s, 'で')) and not (rest and not find1(s, r)) then local f = M.lookup(s, r); if f then hit, n = f.d, j - i + 1; break end end
+      end
+    end
+    if hit then
+      local cn, ok = false, true; for k = i, i + n - 1 do local e = g[k]; if (e.k == 'py' or e.k == 'mean') and hasKanji(e.s) then cn = true end; if e.k ~= 'ro' or (e.pen or 0) > 0 then ok = false end end
+      o[#o + 1] = (cn and '?' or ok and '' or '~') .. hit.w .. '|' .. hit.r
+    end
+    i = i + (n or 1)
+  end
+  return o
+end
 -- 正在拼的内容怎么显示：假名写假名，拼音留着字母
 function M.preedit(c, s)
   local o, at = {}, 0

@@ -10,7 +10,7 @@ end
 local function words(c) local o = {}; local T = core.tables(); for _, g in ipairs(c.seg) do if not T.func[g.p] and g.k ~= 'raw' then o[#o + 1] = g.r .. '|' .. g.s end end; return o end
 local function read(c) local r = {}; for i, g in ipairs(c.seg) do r[i] = g.r end; return table.concat(r) end
 
--- 选过的词记在 tubai_user.txt，只存在这台电脑里。每行：＋/－ 字母 文字 读音 里面的词
+-- 选过的词记在 tubai_user.txt，只存在这台电脑里。每行：＋/－ 字母 文字 读音 里面的词 查词典用的词（? 是用中文打的）
 local function loadUser()
   local h = io.open(file, 'rb'); if not h then return end
   local L = {}; for l in h:lines() do L[#L + 1] = l end; h:close()
@@ -24,7 +24,7 @@ local function loadUser()
 end
 local function save(a, raw, c)
   local h = io.open(file, 'ab'); if not h then return end
-  h:write(a, '\t', raw, '\t', c.t, '\t', read(c), '\t', table.concat(words(c), ' '), '\n'); h:close()
+  h:write(a, '\t', raw, '\t', c.t, '\t', read(c), '\t', table.concat(words(c), ' '), '\t', a == '+' and table.concat(core.typed(c), ' ') or '', '\n'); h:close()
 end
 
 -- 刚打完数字，后面多半是量词：3 → ji → 時

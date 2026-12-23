@@ -26,16 +26,29 @@ Windows 8.1 以上，16 MB。打日语，但按键照中文输入法的习惯：
 
 不会读的汉字一样可以打中文拼音，候选右边有读音和中文意思。常选的词会往前排。
 
+## 桌面上的兔白（装的时候可以选）
+
+<img src="../docs/pet.webp" width="640" alt="桌面右下角的像素兔白，身体里写着单词，上面是打开的背词窗口">
+
+一只像素小兔子，肚子里写着日语单词。鼠标停上去看读音和意思，点一下打开工具：
+
+- **背词**：N5 到 N1，先认、再拼读音、再选意思。平时用中文打出来的词会自动排进来
+- **手写**：鼠标按住左键写；触控板按住 `Ctrl` 滑动是写，松开是抬笔
+- 计算器、汇率、常用语、颜文字、查词，点一下就打进正在用的软件里
+
+大小、跑不跑、多久换一个词、开机时出不出来，都在它的设置里改。不想要就选「不要」，输入法照常用。
+
 更新就是下载新的压缩包，再双击一次 `install.bat`。
 
-它靠免费开源的输入法[小狼毫](https://github.com/rime/weasel)运行，压缩包里带着它的官方安装程序。以前自己配过小狼毫的话，你的设置不会被动。背词、收藏这些只有手机版有。
-
+它靠免费开源的输入法[小狼毫](https://github.com/rime/weasel)运行，压缩包里带着它的官方安装程序。以前自己配过小狼毫的话，你的设置不会被动。
 
 ## 自己打包
 
 ```
 node build.js
+python3 pet/mkdata.py DotGothic16.ttf fusion-pixel-12px-proportional-sc.woff
+bash pet/build.sh
 python3 pack.py weasel-0.18.0.0-installer.exe tubai-pc.zip
 ```
 
-小狼毫的安装程序在[它的发布页](https://github.com/rime/weasel/releases)。`test/` 里是按键测试和安装脚本的走查。
+小狼毫的安装程序在[它的发布页](https://github.com/rime/weasel/releases)。兔白是 `pet/` 里的 C++ 程序，用 mingw-w64 编译，样子在 `pet/sprite.txt` 里，一个字母就是一个像素。`test/` 里是按键测试和安装脚本的走查。

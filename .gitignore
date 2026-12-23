@@ -11,3 +11,6 @@ __pycache__/
 pc/rime/lua/tubai/
 tubai_user.txt
 tubai-pc.zip
+pc/pet/data/
+pc/pet/TubaiPet.exe
+pc/pet/rabbit.ico

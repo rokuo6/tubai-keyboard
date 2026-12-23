@@ -36,6 +36,7 @@ function Switchable {   # 按 Win＋空格 能不能找到小狼毫；没有简�
   Set-WinUserLanguageList $list -Force
   return $true
 }
+$petDir = Join-Path $env:LOCALAPPDATA 'TubaiPet'; $petExe = Join-Path $petDir 'TubaiPet.exe'
 $wait = $null
 try {
   if ([Environment]::OSVersion.Version -lt [Version]'6.3') { [void](Say '这台电脑的 Windows 太旧了，要 Windows 8.1 以上。' 'Error'); exit 2 }
@@ -45,6 +46,14 @@ try {
     if (-not $root) { $t += "它要靠一个免费开源的输入法「小狼毫」来运行，会一起装好。`n等一下 Windows 会问「要允许此应用更改你的设备吗」，选「是」。`n`n" }
     $t += '现在开始吗？'
     if ((Say $t 'Question' 'OKCancel') -ne 'OK') { exit 0 }
+  }
+  # 悬浮球兔白：装过就跟着更新，没装过问一声
+  $pet = Test-Path $petExe; $petNew = -not $pet
+  if (-not $pet) {
+    $t = "要不要在桌面上放一只兔白？`n`n它是一只像素小兔子，肚子里写着日语单词。点它一下，里面有背词、手写、计算器、汇率这些。开机时会自己出来，不想要了在它的设置里关掉就行。`n`n选「否」就只装输入法，以后想要再双击一次安装。"
+    $pet = (Say $t 'Question' 'YesNo') -eq 'Yes'
+  }
+  if (-not $Quiet) {
     $wait = New-Object System.Windows.Forms.Form -Property @{ Text = $title; Width = 420; Height = 130; StartPosition = 'CenterScreen'; TopMost = $true; ControlBox = $false; FormBorderStyle = 'FixedDialog' }
     $lb = New-Object System.Windows.Forms.Label -Property @{ Text = '正在安装，大概要一分钟……'; Dock = 'Fill'; TextAlign = 'MiddleCenter'; Font = (New-Object System.Drawing.Font('Microsoft YaHei UI', 12)) }
     $wait.Controls.Add($lb); $wait.Show(); $wait.Refresh()
@@ -99,11 +108,25 @@ try {
   Start-Process (Join-Path $root 'WeaselServer.exe')
   if (-not (Test-Path (Join-Path $user 'build\tubai.schema.yaml'))) { throw '设置没有生效。' }
 
+  # 兔白放在自己的文件夹里；学到哪、怎么设置也存在那里，更新时不动
+  $petOk = $false
+  if ($pet) {
+    try {
+      if (Test-Path $petExe) { WaitFor (Start-Process $petExe '/quit' -PassThru) }
+      New-Item -ItemType Directory -Force $petDir | Out-Null
+      Copy-Item (Join-Path $here 'pet\*') $petDir -Recurse -Force
+      Get-ChildItem $petDir -Recurse -File | Unblock-File   # 不然每次开机 Windows 都会问一遍能不能打开
+      Start-Process $petExe '/install'
+      $petOk = $true
+    } catch {}
+  }
+
   if ($wait) { $wait.Close(); $wait = $null }
   $can = $true; try { $can = Switchable } catch {}
   $t = "装好了。`n`n"
   if ($can) { $t += '按 Win＋空格，换到「小狼毫」，就能打日语了。' } else { $t += '还差一步：在 Windows 的「设置」→「时间和语言」→「语言」里加上「中文（简体，中国）」，再在它的键盘里加上「小狼毫」。' }
   $t += "`n`n打一个 neko 试试：候选直接出来，按 2 选第二个，按空格选第一个。`n按一下 Shift，换成打英文，再按一下换回来。"
+  if ($petOk -and $petNew) { $t += "`n`n兔白在屏幕右下角，点它一下试试。" } elseif ($pet -and -not $petOk) { $t += "`n`n桌面上的兔白没有放上去，输入法不受影响。可能是被杀毒软件拦下了。" }
   if (-not $mine) { $t += "`n`n你以前自己配过小狼毫，我没有动那些设置。请在小狼毫图标上点右键，打开「输入法设定」，勾上「兔白日语」。" }
   [void](Say $t)
   exit 0
