@@ -8,3 +8,6 @@ password*.txt
 android/out/
 web/voice/*.mp3
 __pycache__/
+pc/rime/lua/tubai/
+tubai_user.txt
+tubai-pc.zip

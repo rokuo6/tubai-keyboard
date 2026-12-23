@@ -1,0 +1,108 @@
+# 兔白日语键盘（电脑版）
+# 打日语，按键照中文输入法的习惯：一打字就出候选，数字选词，空格上第一个。
+schema:
+  schema_id: tubai
+  name: 兔白日语
+  version: "1.0"
+  author:
+    - 萝卜泥
+  description: |
+    罗马字、中文拼音都能打日语；候选旁边有读音和中文意思。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 日, A ]
+  - name: ascii_punct
+    reset: 0
+    states: [ 。、, "., " ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - lua_translator@*tubai
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: "zyxwvutsrqponmlkjihgfedcba-'"   # 「-」是长音ー，「'」用来断开
+  initials: zyxwvutsrqponmlkjihgfedcba
+
+menu:
+  page_size: 7
+
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key:
+    Shift_L: commit_code        # 按一下 Shift 换成英文，打到一半的字母直接上屏
+    Shift_R: commit_code
+    Control_L: noop
+    Control_R: noop
+    Caps_Lock: clear
+    Eisu_toggle: clear
+
+key_binder:
+  bindings:
+    - { when: has_menu, accept: equal, send: Page_Down }   # ＝ 下一页
+    - { when: paging, accept: minus, send: Page_Up }       # － 上一页；还在第一页时是长音ー
+    - { when: composing, accept: Control+h, send: BackSpace }
+
+recognizer:
+  patterns:
+    uppercase: "^[A-Z][-_+.'0-9A-Za-z]*$"
+    mixed: "^[a-z]+[A-Z][-_+.'0-9A-Za-z]*$"      # iPhone 这种，原样打出来
+    email: "^[A-Za-z][-_.0-9A-Za-z]*@.*$"
+    url: "^(www[.]|https?:|ftp[.:]|mailto:|file:).*$"
+
+punctuator:
+  digit_separators: ".,:"
+  full_shape: &p
+    ' ': { commit: ' ' }
+    ',': { commit: 、 }
+    '.': { commit: 。 }
+    '?': { commit: ？ }
+    '!': { commit: ！ }
+    '/': [ ・, '/', ／ ]
+    '[': { commit: 「 }
+    ']': { commit: 」 }
+    '{': { commit: 『 }
+    '}': { commit: 』 }
+    '(': { commit: （ }
+    ')': { commit: ） }
+    '<': [ 〈, 《, '<', ← ]
+    '>': [ 〉, 》, '>', → ]
+    '-': { commit: ー }
+    '~': { commit: 〜 }
+    ':': { commit: ： }
+    ';': { commit: ； }
+    "'": { commit: "'" }
+    '"': { pair: [ “, ” ] }
+    '\': [ '\', ￥, 、 ]
+    '|': { commit: '|' }
+    '`': { commit: '`' }
+    '@': { commit: '@' }
+    '#': { commit: '#' }
+    '$': [ '$', ￥, 円 ]
+    '%': { commit: '%' }
+    '^': { commit: …… }
+    '&': { commit: '&' }
+    '*': [ '*', ※, ★, ☆, × ]
+    '_': { commit: '_' }
+    '+': { commit: '+' }
+    '=': { commit: '=' }
+  half_shape: *p

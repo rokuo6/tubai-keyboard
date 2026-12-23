@@ -220,6 +220,14 @@ function mixFrom(s,p){
 /* 只打一个词的时候，词书里的写法往前提（ほし→星，みせ→店） */
 const DB=[0,300,700,1300,1900,2500];
 const deckBonus=e=>{const l=D.deckBy.get(e.s);if(!l)return 0;let b=0;for(const d of l)if(hira(d.r).replace(/[〜～]/g,'')===e.r){const w=d.w.replace(/[〜～]/g,'')===e.s?DB[d.lv]:DB[d.lv]*.5;if(w>b)b=w}return b};
+/* 搭配：句子里的同音词看例句里哪个写法常用(U)、前后常跟谁(B 实词 K 紧邻)。数据是 tools/lm_build.js 做的 */
+const LW=[400,800,150],lg=x=>x?Math.log2(1+x):0,skey=s=>(s.match(/^[^ぁ-ゖ]+/)||[s])[0];
+const isF=e=>/助|接|非|記/.test(D.pos[e.p]?.[2]||'')||e.s.length===1&&/[ぁ-ゖ]/.test(e.s);
+const upen=e=>{const m=D.lm&&D.lm.M.get(e.r);return m?LW[0]*(lg(m)-lg(D.lm.U.get(e.s+'|'+e.r))):0};
+const rescore=(nb,cut)=>{
+  if(D.lm)for(const x of nb){let prev=null,b=0;x.path.forEach((e,i)=>{const nx=x.path[i+1];if(nx)b+=LW[2]*lg(D.lm.K.get(e.s+'|'+nx.s));if(isF(e))return;const k=skey(e.s);if(prev)b+=LW[1]*lg(D.lm.B.get(prev+'|'+k));prev=k});x.c-=b}
+  if(D.lm)nb.sort((a,b)=>a.c-b.c);let m=0;return nb.filter(x=>x.path.length===1||m++<cut)};
+function loadLm(t){const o={U:new Map(),B:new Map(),K:new Map(),M:new Map()};let k='';for(const l of t.split('\n')){if(l[0]==='#'){k=l[1];continue}const[a,b]=l.split('\t');if(!b)continue;for(const x of b.split(' ')){const i=x.search(/[0-9]+$/),w=i<0?x:x.slice(0,i),n=i<0?1:+x.slice(i);if(k==='U'){o.U.set(w+'|'+a,n);if(n>(o.M.get(a)||0))o.M.set(a,n)}else o[k].set(a+'|'+w,n)}}D.lm=o}
 const hbonus=e=>{const h=D.hist.get(e.r+'|'+e.s);return h?Math.min(2600,900+500*h):0};
 
 /* 通用 N-best：edges[p] = 从 p 出发的边 */
@@ -267,7 +275,7 @@ function jaConvert(raw,opt={}){
   for(let p=0;p<n;p++){
     const L=E[p]=[];
     const push=(e,q,pen,k,u,x=0)=>{const P=D.pos[e.p];L.push({s:e.s,r:e.r,p:e.p,L:P[0],R:P[1],c:Math.max(0,e.c+pen+x-hbonus(e)),q,k,u,pen})};
-    for(const m of lexFrom(s,p)){const es=entriesAt(m.ri),w0=p===0&&n>2&&D.R[m.ri][0]==='を'?9000:0;const wh=p===0&&m.q===n;for(let i=0;i<es.length&&i<(wh?60:16);i++)push(es[i],m.q,m.pen,'ro','',w0-(wh?deckBonus(es[i]):0))}
+    for(const m of lexFrom(s,p)){const es=entriesAt(m.ri),w0=p===0&&n>2&&D.R[m.ri][0]==='を'?9000:0;const wh=p===0&&m.q===n;for(let i=0;i<es.length&&i<(wh?60:16);i++)push(es[i],m.q,m.pen,'ro','',w0-(wh?deckBonus(es[i]):-upen(es[i])))}
     const one=new Map();
     if(!opt.pure)for(const m of mixFrom(s,p)){
       const e=mixEntry(m.v),whole=p===0&&m.q===n,key=e.s+m.q;if(one.has(key))continue;one.set(key,1);
@@ -282,7 +290,9 @@ function jaConvert(raw,opt={}){
     if(/[0-9]/.test(c)){let q=p+1;while(q<n&&/[0-9]/.test(s[q]))q++;L.push({s:s.slice(p,q),r:s.slice(p,q),p:D.noun,L:P[0],R:P[1],c:1500,q,k:'num'})}
     else L.push({s:c==="'"?'':c,r:c==="'"?'':c,p:D.noun,L:P[0],R:P[1],c:c==="'"?3000:15000,q:p+1,k:'raw'});
   }
-  const nb=nbest(n,E,jconn,D.bosR,D.eosL,34,5);
+  if(opt.force)for(const L of E)for(let i=L.length;i--;)if(!opt.force.includes(L[i].s))L.splice(i,1); /* 只给 lm_build 用：照原文切词 */
+  const nb=opt.force?nbest(n,E,jconn,D.bosR,D.eosL,80,80):rescore(nbest(n,E,jconn,D.bosR,D.eosL,D.lm?60:34,D.lm?24:5),5);
+  if(opt.force){const g=nb.find(x=>x.path.map(e=>e.s).join('')===opt.force);return g&&g.path.map(e=>({s:e.s,r:e.r,f:isF(e),k:skey(e.s)}))}
   const cands=[],seen=new Map();
   const put=(path,q,tag)=>{
     const text=path.map(e=>e.s).join('');if(!text)return null;
@@ -1108,6 +1118,7 @@ const API={
 let getText=async f=>{const r=await fetch('data/'+f);if(!r.ok)throw new Error(f+' '+r.status);return r.text()};
 async function boot(get,step){
   const [conn,lex,kanji,deck]=await Promise.all([get('conn.json'),get('lex.txt'),get('kanji.txt'),get('deck.json')]);
+  try{loadLm(await get('lm.txt'))}catch(e){}
   loadLex(lex,conn);loadKanji(kanji);loadDeck(deck);step('ja');
   D.mean=await get('mean.txt');buildMix();buildZ2J();step('mix');
   loadZh(...await Promise.all([get('zh.txt'),get('zh2.txt'),get('zhq.txt')]));step('zh');
