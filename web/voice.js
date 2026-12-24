@@ -2,7 +2,7 @@
 const VOICES=[{id:'3',n:'俊达萌',j:'ずんだもん',c:'VOICEVOX:ずんだもん',d:'毛豆精灵，声音很有精神'},{id:'47',n:'小护士',j:'ナースロボ＿タイプＴ',c:'VOICEVOX:ナースロボ＿タイプＴ',d:'护士机器人，温柔平静'},{id:'16',n:'九州空',j:'九州そら',c:'VOICEVOX:九州そら',d:'成熟稳重，咬字最清楚'},{id:'8',n:'春日部紬',j:'春日部つむぎ',c:'VOICEVOX:春日部つむぎ',d:'元气高中生'},{id:'sys',n:'系统语音',j:'手机自带',c:'',d:'什么词都能念，但要看手机有没有日语语音'}];
 const Voice=(()=>{
   let IX=null,cur=null,tts;const mem=new Map();
-  const ready=fetch('voice/index.json').then(r=>r.json()).then(j=>{const o={size:j.size,lv:j.lv,h:j.h||{}};for(const v in j.p){const at={};for(const k in j.p[v]){const m=j.p[v][k];let b=0;for(let i=0;i<m.length;i+=2){at[m[i]]=[k,b,m[i+1]];b+=m[i+1]}}o[v]={at}}return IX=o}).catch(()=>IX={});
+  const ready=fetch('voice/index.json').then(r=>r.json()).then(j=>{const o={size:j.size,lv:j.lv,h:j.h||{},lite:!!j.lite};for(const v in j.p){const at={};for(const k in j.p[v]){const m=j.p[v][k];let b=0;for(let i=0;i<m.length;i+=2){at[m[i]]=[k,b,m[i+1]];b+=m[i+1]}}o[v]={at}}return IX=o}).catch(()=>IX={});
   const idb=new Promise(res=>{try{const r=indexedDB.open('tubai-voice',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
   const rd=(m,f)=>idb.then(d=>d?new Promise(res=>{const q=f(d.transaction('p',m).objectStore('p'));q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}):null).catch(()=>null);
   const ck=n=>n+'@'+((IX&&IX.h||{})[n]||0);
@@ -28,7 +28,7 @@ const Voice=(()=>{
   const text=async(t,L)=>{try{await sys(t,L)}catch(e){await claudeTts(t)}};
   return{
     /* id：词条编号；t：没有录音时念的文字 */
-    async word(id,t,v){v=v||Store.get('set','voice','3');await ready;const s=v!=='sys'&&id>=0?slot(v,id):null;
+    async word(id,t,v){v=v||Store.get('set','voice','3');await ready;if(IX.lite&&v!=='sys'&&!IX[v])v='3';const s=v!=='sys'&&id>=0?slot(v,id):null;
       try{if(s)await play(s);else await text(t);return true}catch(e){try{if(s)await text(t);else throw e;return true}catch(e2){return false}}},
     async sent(id,n,t){await ready;const s=slot('ex',id+'.'+n);try{if(s)await play(s);else await text(t);return true}catch(e){return false}},
     /* 英语没有录音，用手机自带的英语语音 */
@@ -36,7 +36,7 @@ const Voice=(()=>{
     async hasEn(){if(NV)return NV.hasVoice('en').catch(()=>false);const L=()=>'speechSynthesis'in window?speechSynthesis.getVoices():[];if(!L().length)await new Promise(r=>setTimeout(r,350));if(L().some(v=>/^en/i.test(v.lang)))return true;if(tts===undefined)tts=window.claude?.use?await claude.use('tts').catch(()=>null):null;return!!tts},
     /* 有录音就放录音的任意文字（假名、流行语、语法例句） */
     async line(t,r){await ready;const v=Store.get('set','voice','3'),s=slot(v,'t:'+t)||(v==='sys'?null:slot('3','t:'+t));try{if(s)await play(s);else await text(r||t);return true}catch(e){toast('这台手机没有日语语音');return false}},
-    has:(v,id)=>!!slot(v,id),stop:()=>{no++;stop()},levels:v=>(IX&&IX.lv&&IX.lv[v]||[]).map(l=>'N'+l).join('、'),
+    has:(v,id)=>!!slot(v,id),lite:()=>!!(IX&&IX.lite),stop:()=>{no++;stop()},levels:v=>(IX&&IX.lv&&IX.lv[v]||[]).map(l=>'N'+l).join('、'),
     async packs(v,ids){await ready;const o=new Set();for(const i of ids){const s=slot(v,i);if(s)o.add(s.n);for(const n of[0,1]){const e=slot('ex',i+'.'+n);if(e)o.add(e.n)}}return[...o]},
     size:l=>l.reduce((a,n)=>a+((IX.size||{})[n]||0),0),
     async saved(l){const k=new Set(await rd('readonly',s=>s.getAllKeys())||[]);return l.filter(n=>k.has(ck(n))).length},

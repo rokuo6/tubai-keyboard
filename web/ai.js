@@ -14,7 +14,7 @@ const AI=(()=>{
   const el=$('#aibox'),NF=(...a)=>(window.TubaiNative?.fetch||fetch)(...a);let turns=[],src=null,ref='',range=null,sel=false,grab=null,rep=false,ctl=null,busy=false,smp,web=false,canWeb=false,stage='ask',act='mean';
   const native=()=>window.TubaiNative&&TubaiNative.api&&TubaiNative.api.key?TubaiNative.api:null;
   const sample=async()=>{if(smp===undefined){smp=window.claude?.use?await claude.use('sample').catch(()=>null):null;if(smp)smp.limits().then(l=>{canWeb=!!l.webSearch;const w=$('#aiw',el);if(w)w.hidden=!canWeb}).catch(()=>{})}return smp};
-  const ERR={not_granted:'你没有允许这个页面使用 Claude。重新打开页面可以再选一次。',sampling_disabled:'这个账号不能在页面里用 Claude。',rate_limited:'问得太快，或者 Claude 的用量到上限了。过一会儿再试。',session_expired:'登录过期了，重新登录 Claude 再试。',refused:'这个问题它不肯答。换个问法。',upstream_error:'连接断了，再试一次。',none:window.TubaiNative?'还没填 API。点「更多」里的「全部设置」，去「AI 助手」填一个。':'现在打开的方式用不了 AI。请在 Claude 里打开这个页面。'};
+  const ERR={not_granted:'你没有允许这个页面使用 Claude。重新打开页面可以再选一次。',sampling_disabled:'这个账号不能在页面里用 Claude。',rate_limited:'问得太快，或者 Claude 的用量到上限了。过一会儿再试。',session_expired:'登录过期了，重新登录 Claude 再试。',refused:'这个问题它不肯答。换个问法。',upstream_error:'连接断了，再试一次。',none:window.TubaiNative?'还没填 API。点「更多」里的「全部设置」，去「AI 助手」填一个。':window.TUBAI_WEB?'网页版里问不了 AI。装了安卓版，填上自己的密钥就能用。':'现在打开的方式用不了 AI。请在 Claude 里打开这个页面。'};
   /* 自己的接口 */
   async function own(a,msgs,o){
     const u=(a.url||{deepseek:'https://api.deepseek.com',openai:'https://api.openai.com/v1',claude:'https://api.anthropic.com',gemini:'https://generativelanguage.googleapis.com'}[a.type]).replace(/\/+$/,'');
@@ -122,7 +122,7 @@ const apiForm=()=>{const N=window.TubaiNative,a=N&&N.api||{type:'deepseek',model
   <label class="row" data-r="url"><span class="fl">地址</span><input class="t" id="apiu" inputmode="url" autocomplete="off" ${d} value="${E(a.url||APIS[a.type].u)}"></label>
   <label class="row" data-r="model"><span class="fl">模型</span><input class="t" id="apim" autocomplete="off" ${d} value="${E(a.model||'')}" placeholder="空着就列出来给你选"></label><div id="apil"></div>
   <div class="pad" data-r="test"><button class="go" id="apit" ${d}>保存，试一下</button></div>
-  <p class="pad sm" id="apin">${N?'密钥只存在这台手机里。':'网页试用版连不到外面的接口，所以这里是灰的，装成安装包才能填。现在的「AI」由 Claude 回答，算你自己的 Claude 用量。'}</p></div>`};
+  <p class="pad sm" id="apin">${N?'密钥只存在这台手机里。':window.TUBAI_WEB?'网页版不收密钥，所以这里是灰的。装了安卓版才能填。':'网页试用版连不到外面的接口，所以这里是灰的，装成安装包才能填。现在的「AI」由 Claude 回答，算你自己的 Claude 用量。'}</p></div>`};
 function apiBind(el){
   const N=window.TubaiNative;let type=N&&N.api&&N.api.type||'deepseek';
   el.addEventListener('click',async e=>{const t=e.target.closest('[data-t]');

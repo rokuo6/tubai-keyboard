@@ -37,7 +37,7 @@ const Calc=(()=>{
   async function update(){
     if(busy)return;busy=true;draw();const{a,b}=P;let m='';
     try{
-      if(window.TubaiNative){m=await fetchFx()?'更新好了':'没连上，先用原来的'}
+      if(window.TubaiNative||window.TUBAI_WEB){m=await fetchFx()?'更新好了':'没连上，先用原来的'}
       else{const o=await AI.rate(CUR[a]+' '+a,CUR[b]+' '+b),z=base(a,b);
         /* 查到的数和自带的差太多，多半是查错了 */
         if(!(o.rate>0)||z&&Math.abs(o.rate/z-1)>.15)m='查到的数不对劲，没有用';else{P.o[a+'|'+b]=[o.rate,today()];delete P.o[b+'|'+a];save();m='更新好了'}}
@@ -56,7 +56,7 @@ const Calc=(()=>{
     $('#cqa').textContent=CUR[P.a];$('#cqb').textContent=CUR[P.b];
     $('#cqx').innerHTML=`<b>${f===null?'—':comma(money(f,P.b))}</b><small>${busy?'……在查':R.r?`汇率 ${plain(+R.r.toPrecision(4))} <i>${R.me?'自填':day(R.d)}</i> <u>更新</u>`:'没有汇率，点这里'}</small>`;
   }
-  function open(){load().then(()=>{draw();if(window.TubaiNative&&cfg('feed')&&fx&&fx.d<today()&&!busy&&Date.now()-(P.at||0)>36e5){P.at=Date.now();save();fetchFx().then(o=>o&&draw())}});draw()}
+  function open(){load().then(()=>{draw();if((window.TubaiNative||window.TUBAI_WEB)&&cfg('feed')&&fx&&fx.d<today()&&!busy&&Date.now()-(P.at||0)>36e5){P.at=Date.now();save();fetchFx().then(o=>o&&draw())}});draw()}
   function press(v){
     const fresh=proc&&proc.endsWith('='+x);
     if(v==='C'){x='';proc=''}

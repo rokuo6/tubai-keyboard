@@ -283,6 +283,7 @@ function jaConvert(raw,opt={}){
     }
     for(const [k,q,x] of kanaEdges(s,p,'',false)){const P=D.pos[D.noun];L.push({s:k,r:k,p:D.noun,L:P[0],R:P[1],c:8500+x+(k[0]==='を'&&!p&&n>2?6000:0),q,k:'ro',unk:1})}
     if(!opt.pure)for(const w of UJ)if(s.startsWith(w.o,p)){const P=D.pos[D.noun];L.push({s:w.t,r:w.r[0],p:D.noun,L:P[0],R:P[1],c:Math.max(1200,3200-300*w.n),q:p+w.o.length,k:'ro',pen:1})}
+    if(!opt.pure)for(const [t,q,lv,all] of enAt(raw,s,p,'ja')){const P=D.pos[D.noun];L.push({s:t,r:s.slice(p,q),p:D.noun,L:P[0],R:P[1],c:(lv<0?q-p>2?3500:4500:all?12500:lv?7000:q-p>2?4800:7000)-Math.min(1500,500*hz('ja',t+'|'+t)),q,k:'en',u:s.slice(p,q)})}
     if(s.startsWith('wa',p)&&D.wa)push({...D.wa,r:'は'},p+2,700,'ro');
     if(s[p]==='o'&&D.wo&&p)push(D.wo,p+1,1300,'ro');
     if(s[p]==='e'&&D.he&&p)push(D.he,p+1,1500,'ro');
@@ -305,7 +306,7 @@ function jaConvert(raw,opt={}){
   if(rem&&rem.seg){const o={t:rem.t,q:n,seg:rem.seg,tag:''};seen.set(rem.t,o);cands.push(o)}
   const good=nb.filter(x=>!bad(x));
   if(!opt.pure){const u=UJ.filter(w=>w.o.startsWith(s)&&(w.o===s||n>1));u.filter(w=>w.o===s).forEach(w=>put([{s:w.t,r:w.r[0],p:D.noun,k:'ro',pen:1}],n));
-    const lit=literal(raw,s);if(lit&&/[a-z]/.test(plainKana(s)))put([{s:lit,r:lit,p:D.noun,k:'raw'}],n);else if(good[0]&&u.length)put(good[0].path,n);
+    const lit=good[0]&&good[0].path.length>1&&good[0].path.some(e=>e.k==='en')?'':literal(raw,s);if(lit&&/[a-z]/.test(plainKana(s)))put([{s:lit,r:lit,p:D.noun,k:'raw'}],n);else if(good[0]&&u.length)put(good[0].path,n);
     u.filter(w=>w.o!==s).slice(0,2).forEach(w=>put([{s:w.t,r:w.r[0],p:D.noun,k:'ro',pen:1}],n,'more'))}
   const parsed=!/[a-z]/.test(plainKana(s));
   const kana=plainKana(s);
@@ -344,7 +345,7 @@ function jaConvert(raw,opt={}){
   const show=cands[0]&&good[0]?good[0].path:top?top.path:[];
   let at=0;for(const e of show){const rs=raw.slice(at,e.q);pre+=e.k==='ro'?(e.pen?plainKana(rs):e.r):e.k==='num'?rs:(pre&&/[a-z]$/.test(pre)?"'":'')+(e.u||rs).replace(/'(?=[ぁ-ヿ]|$)/g,'');at=e.q}
   if(!show.length||/[a-z]$/.test(s)&&show[show.length-1].k==='raw')pre=pre||kana;
-  return{pre,c:cands,kana,top:opt.path&&top?top.path:undefined,ok:!!good.length,f:good[0]?good[0].c:top?top.c:1e9};
+  return{pre,c:cands,kana,en:!!(good[0]&&good[0].path.some(e=>e.k==='en')),top:opt.path&&top?top.path:undefined,ok:!!good.length,f:good[0]?good[0].c:top?top.c:1e9};
 }
 function wordEdge(d){const s=d.w.replace(/[〜～]/g,''),r=hira(d.r.replace(/[〜～]/g,''));const e=findLex(r,s);return{s,r,p:e?e.p:D.noun,k:'ro',pen:1}}
 function dist(a,b){const m=a.length,n=b.length,d=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){let p=d[0];d[0]=i;for(let j=1;j<=n;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[n]}
@@ -631,7 +632,7 @@ function loadZh(t,t2,tq){
   const L=t.split('\n');D.ZK=new Array(L.length);D.ZV=new Array(L.length);D.zc=new Map();
   L.forEach((l,i)=>{const a=l.indexOf('\t');D.ZK[i]=l.slice(0,a);D.ZV[i]=l.slice(a+1)});
   D.zt={lo:0,hi:L.length,n:0,i:-1,ch:null};
-  D.zq=new Map();(tq||'').split('\n').forEach((l,i)=>l.split(' ').forEach(w=>D.zq.set(w,i?ZQ/2:ZQ)));
+  D.zq=new Map();(tq||'').split('\n').forEach((l,i)=>l.split(' ').forEach(w=>D.zq.set(w,ZQ/(1<<i))));
   D.z2=new Map();if(t2)for(const l of t2.split('\n')){const a=l.indexOf('\t');D.z2.set(l.slice(0,a),l.slice(a+1))}
 }
 const add0=(m,k,v)=>{const a=m.get(k);if(a)a.push(v);else m.set(k,[v])};
@@ -707,17 +708,18 @@ function zhConvert(raw){
     if(s[p]==="'"){E[p].push({s:'',c:0,q:p+1,L:'',R:'',u:''});continue}
     zhEdges(s,p,t9,E,e=>{if(!p&&e.q===n)e.L='';E[p].push(e)});
     for(const w of UW)for(const [q,ab] of uwMatch(s,p,w.r,t9))if(ab<2&&(!ab||!t9))E[p].push({s:w.t,c:Math.max(60,240-20*w.n)+(ab?50*w.r.length:0),q,L:w.t,R:w.t,u:w.r.join("'")});
+    if(!t9)for(const [t,q,lv,all] of enAt(raw,s,p,'zh'))E[p].push({s:t,c:(lv<0?q-p>2?300:430:all?720:lv?600+(q-p<5?80:0):q-p>3?430:q-p>2?460:640)-Math.min(150,60*hz('zh',t)),q,L:'',R:'',u:s.slice(p,q),en:1});
     E[p].push({s:s[p],c:1100,q:p+1,L:'',R:'',u:s[p],rawc:1});
   }
   const nb=nbest(n,E,zconn,'^','',30,8,60),c=[],seen=new Set();
   const put=(path,q)=>{const t=path.map(e=>e.s).join('');if(!t||seen.has(t))return;seen.add(t);c.push({t,q,seg:path.map(e=>({s:e.s,r:e.u||''})),tag:''})};
   const rem=D.raw.get('z:'+s);if(rem)put([{s:rem.t,u:s}],n);
   const mine=[[],[],[]];for(const w of UW){const m=uwMatch(s,0,w.r,t9).filter(x=>x[0]===n).sort((a,b)=>a[1]-b[1])[0];if(m)mine[m[1]].push([{s:w.t,u:w.r.join("'")}])}
-  const ns=nb.filter(x=>x.path.length===1||!x.path.some(e=>e.rawc)),lit=t9?'':literal(raw,s),whole=ns[0]&&ns[0].path.every(e=>!e.ab&&e.u.split("'").every(y=>PY.has(y)));
+  const ns=nb.filter(x=>x.path.length===1||!x.path.some(e=>e.rawc)),lit=t9||ns[0]&&ns[0].path.some(e=>e.en)&&ns[0].path.length>1?'':literal(raw,s),whole=ns[0]&&ns[0].path.every(e=>!e.ab&&e.u.split("'").every(y=>PY.has(y)));
   mine[0].forEach(x=>put(x,n));
   /* 整句都是猜的时候，自己记住的词排前面 */
   if(!lit&&ns[0]&&ns[0].path.length>1&&ns[0].path.some(e=>e.ab))mine[1].slice(0,2).forEach(x=>put(x,n));
-  if(lit&&!whole)put([{s:lit,u:''}],n);else if(ns[0])put(ns[0].path,n);
+  if(lit&&!whole&&(n>2||raw!==s||hz('zh',lit)||/^(ok|pc|tv|ai|qq)$/.test(s))&&!(ns[0]&&raw===s&&zb(ns[0].path[0].s)&&ns[0].path.length===1&&!hz('zh',lit)))put([{s:lit,u:''}],n);else if(ns[0])put(ns[0].path,n);
   mine[1].slice(0,3).forEach(x=>put(x,n));
   ns.slice(0,2).forEach(x=>put(x.path,n));mine[2].slice(0,2).forEach(x=>put(x,n));if(lit)put([{s:lit,u:''}],n);
   ns.forEach(x=>put(x.path,n));
@@ -725,7 +727,8 @@ function zhConvert(raw){
   if(nb[0]&&nb[0].path.length>1)put([nb[0].path[0]],nb[0].path[0].q);
   const cnt={};for(const e of E[0].filter(e=>!e.rawc&&e.q<n).sort((a,b)=>b.q-a.q||a.c-b.c)){cnt[e.q]=(cnt[e.q]||0)+1;if(cnt[e.q]<=60)put([e],e.q);if(c.length>150)break}
   const pre=nb[0]?nb[0].path.map(e=>e.u).filter(Boolean).join("'"):raw;
-  return{pre,c,f:nb[0]?nb[0].c:1e9};
+  if(t9&&MX.t9.has(s)&&c.length){const t=MX.t9.get(s),i=c.findIndex(x=>x.t===t);if(i<0||i>3){if(i>0)c.splice(i,1);c.splice(hz('zh',t)?0:Math.min(3,c.length),0,{t,q:n,seg:[{s:t,r:''}],tag:''})}}
+  return{pre,c,f:nb[0]?nb[0].c:1e9,en:!!(ns[0]&&ns[0].path.some(e=>e.en))};
 }
 const zb=s=>{const h=D.hist.get('z|'+s);return h?Math.min(130,45+25*h):0};
 
@@ -798,7 +801,50 @@ function zhWords(ss){
 /* ---------- 英文 ---------- */
 /* 直接想打英文的时候：ok → OK，line → LINE */
 const LIT={ok:'OK',line:'LINE',pc:'PC',cd:'CD',dvd:'DVD',tv:'TV',ai:'AI',app:'App',vip:'VIP',usb:'USB',wifi:'Wi-Fi',pdf:'PDF',sns:'SNS',dm:'DM',qq:'QQ',iphone:'iPhone',id:'ID',url:'URL',ng:'NG',atm:'ATM',ic:'IC',jlpt:'JLPT',youtube:'YouTube',bgm:'BGM',cm:'CM',dj:'DJ',ps:'PS',kfc:'KFC',nhk:'NHK',jr:'JR',gpt:'GPT',claude:'Claude',instagram:'Instagram',twitter:'Twitter',email:'email'};
+const MX={en:new Map(),zh:new Map(),ja:new Map(),t9:new Map()};
+/* 中文、日语里夹着打的英文。第一行两边都用，第二行只给中文（bzhan → B站），第三行只给日语。同一个词可以有几种写法，先写的排前面 */
+function loadMx(t){
+  t.split('\n').forEach((l,i)=>{const m=[MX.en,MX.zh,MX.ja][i];for(const w of l.split(' ')){if(!w)continue;const e=w.indexOf('='),v=(e<0?w:w.slice(e+1)).replace(/_/g,' '),k=(e<0?w:w.slice(0,e)).toLowerCase();add0(m,k,v);if(!i&&!LIT[k])LIT[k]=v}});
+  for(const m of[MX.en,MX.zh])for(const [k,v] of m)if(k.length>2){const d=[...k].map(KEY9).join('');if(!MX.t9.has(d))MX.t9.set(d,v[0])}
+}
+/* 能不能当拼音、当假名从头拼到尾（women、make）。这样的英文夹在句子里要让着点 */
+const pyAll=(()=>{const M=new Map();return s=>{let v=M.get(s);if(v===undefined){const ok=[1];for(let i=1;i<=s.length;i++)for(let l=1;l<7&&l<=i&&!ok[i];l++)if(ok[i-l]&&PY.has(s.slice(i-l,i)))ok[i]=1;if(M.size>4e3)M.clear();M.set(s,v=!!ok[s.length])}return v}})();
+/* 读成假名是小写开头的（line → ぃね），没有人会那样打 */
+const kanaAll=k=>{const h=plainKana(k);return!/[a-z]/.test(h)&&!/^[ぁぃぅぇぉゃゅょっ]/.test(h)};
+/* 从 p 开始是哪些英文：[写法, 到哪儿, 常见程度（0 名单里的，1 一般的词）, 能不能拼成别的] */
+function enAt(raw,s,p,L){
+  const o=[],up=/^[A-Z]{2,}/.exec(raw.slice(p));if(up&&!(p&&/[A-Z]/.test(raw[p-1])))o.push([up[0],p+up[0].length,-1,0]);
+  if(p&&/[A-Z]/.test(raw[p-1]))return o;
+  for(let q=Math.min(s.length,p+16);q>p+1;q--){
+    const k=s.slice(p,q),v=MX.en.get(k)||MX[L].get(k),n=q-p,all=L==='zh'?pyAll(k):kanaAll(k),cap=/[A-Z]/.test(raw.slice(p,q));
+    if(v)o.push([cap?raw.slice(p,q):v[0],q,cap?-1:0,all&&MX.en.has(k)?1:0]);
+    else if(n>3&&!all&&(cap||(D.enK?.get(k)??1e9)<7000))o.push([cap?raw.slice(p,q):k,q,1,0]);
+  }
+  return o;
+}
+const hz=(L,t)=>D.hist.get((L==='zh'?'z|':'')+t)||0;
 const literal=(raw,s)=>raw!==s&&/^[A-Za-z]{2,}$/.test(raw)?raw:LIT[s]||(s.length>2&&D.enSet?.has(s)?s:'');
+/* 整串就是一个英文词（或者看着像）的时候：别的写法、接着可能是什么，插到候选里。r.c 已经排好 */
+function enMore(raw,r,L){
+  const s=raw.toLowerCase(),n=s.length;if(n<2||!/^[a-z]+$/.test(s))return r;
+  const c=r.c,all=L==='zh'?pyAll(s):kanaAll(s),w=[...(MX.en.get(s)||[])],known=w.length||n>2&&D.enSet?.has(s);
+  if(raw!==s)w.unshift(raw);
+  if(known){const C=!w.length||w.includes(s);for(const x of[s,C?s[0].toUpperCase()+s.slice(1):s])if(!w.includes(x))w.push(x)}
+  const put=(t,at,q,more)=>{const i=c.findIndex(x=>x.t===t);if(i>=0){if(i<=at)return i;c.splice(i,1)}const k=Math.min(at,c.length);c.splice(k,0,{t,q:n,seg:[{s:t,r:t,p:'名',k:'en'}],tag:more?'more':''});return k};
+  const has=i=>c[i]&&w.includes(c[i].t);
+  if(known){
+    /* 拼不成别的：紧跟着放；拼得成的（can、make）只在后面放一个，除非已经选过它 */
+    const mine=w.filter(t=>hz(L,t)).sort((a,b)=>hz(L,b)-hz(L,a))[0];
+    if(mine)put(mine,c[0]&&hz(L,c[0].t)>hz(L,mine)?1:0);
+    if(!all){let i=0;while(i<3&&!has(i))i++;let at=i<3?i:n>2?0:1;for(const t of w.slice(0,3))at=put(t,at)+1}
+    else if(n>2){const i=L==='zh'?2:c[0]&&c[0].seg.length===1&&c[0].seg[0].k==='ro'&&!D.pos[0]?.x&&findLex(r.kana||'',c[0].t)?4:2;put(w[0],i);if(w[1])put(w[1],i+5)}
+  }
+  /* 还没打完：repor → report */
+  if(n>3&&!all&&D.en){let k=0,at=known?3:/[a-z]/.test(L==='zh'?'':r.kana||'')||!r.ok&&L==='ja'?1:2;for(const x of D.en)if(x.length>n&&x.startsWith(s)&&/^[a-z]+$/.test(x)&&!(known&&/^(e?s|e?d|ing|ly|e?r)$/.test(x.slice(n)))){put(raw!==s&&raw[0]!==s[0]?x[0].toUpperCase()+x.slice(1):MX.en.get(x)?.[0]||x,at++,n,1);if(++k>(known?0:1))break}}
+  /* 什么词都不是：原样的字母放在第二排，缩写、网名、型号都能打出来 */
+  if(!all&&n<9){put(raw,7);if(n<6)put(s.toUpperCase(),8)}
+  return r;
+}
 /* 打出来的原样永远排第一。后面是接着可能要打的词和猜的正确拼法，放在一起按「多常用、差多少」排 */
 const ENF={s:'复数',3:'第三人称单数',p:'过去式',d:'过去分词',i:'进行时',r:'比较级',t:'最高级'};
 const ENC={"can't":'can not　不能',"won't":'will not　不会，不愿意',"let's":'let us　我们……吧',"ain't":'is not　不是（很随便的说法）',"i'm":'I am　我是',"o'clock":'……点钟','is':'be 的现在式　是','are':'be 的现在式　是','am':'be 的现在式　是',"it's":'it is　这是，它是'};
@@ -1052,6 +1098,8 @@ function spFull(raw){const s=raw.toLowerCase(),M=SP.map(),o=[],at=[0];let i=0;co
   return{f:o.join("'"),at,o}}
 function spConvert(raw){const{f,at,o}=spFull(raw),r=zhConvert(f);const pos=new Map([[0,0]]);let n=0;o.forEach((y,i)=>{n+=y.length+(i?1:0);pos.set(n,at[i+1]);pos.set(n+1,at[i+1])});
   const all=raw.length;return{pre:r.pre,full:f,c:r.c.map(c=>({...c,q:c.q>=f.length?all:pos.get(c.q)??all,t:c.t===f?raw:c.t}))}}
+/* 双拼：打出来的字母刚好是一个英文词，就在后面放一个 */
+const enSp=(raw,r)=>{const s=raw.toLowerCase(),t=MX.en.get(s)?.[0]||s.length>3&&D.enSet?.has(s)&&s;if(t&&!r.c.some(c=>c.t===t))r.c.splice(hz('zh',t)?0:Math.min(2,r.c.length),0,{t,q:raw.length,seg:[{s:t,r:''}],tag:''});return r};
 /* ---------- 手写 ----------
    l 是 [字,分数]。看前一个字是平假名还是片假名、写得大还是小，像词的往前放；写了简体的换成日语汉字 */
 const SMK={つ:'っ',や:'ゃ',ゆ:'ゅ',よ:'ょ',ツ:'ッ',ヤ:'ャ',ユ:'ュ',ヨ:'ョ',ア:'ァ',イ:'ィ',ウ:'ゥ',エ:'ェ',オ:'ォ',カ:'ヵ',ケ:'ヶ',わ:'ゎ'};
@@ -1154,6 +1202,7 @@ const zhWhole=o=>{const i=lower(D.ZK,o,0,D.ZK.length);return D.ZK[i]===o?zhAt(i)
 /* y 比 x 只多一个字母（ju → jiu） */const miss1=(x,y)=>{if(y.length!==x.length+1||y[0]!==x[0])return false;let i=0;for(const c of y)if(c===x[i])i++;return i===x.length};
 function zhSlip(raw,r,near){
   const s=raw.toLowerCase(),n=s.length;if(n<2||n>64||!/^[a-z']+$/.test(s)||!D.ZK.length)return r;
+  if(r.en)return r;
   const b0=zhSeg(s);if(b0.all)return r; /* 全是首字母：不猜 */
   const {base,l}=slips(s,near,zhSeg,n>5?3:n>3?2:1),K=60,add=[],rem=D.raw.has('z:'+s),lit=!rem&&literal(raw,s),ok=v=>!v.g.d||n>8&&v.g.d<base.d;
   if(!rem&&!lit&&base.d)for(const v of l.filter(v=>ok(v)&&v.t<base.c-.4).slice(0,n>14?3:n>10?4:5)){const x=zhConvert(v.s);if(!x.c.length)continue;add.push({f:x.f+K*v.e,v,c:x.c.filter(c=>c.q===v.s.length).slice(0,2)})}
@@ -1176,7 +1225,7 @@ function zhSlip(raw,r,near){
 const kbest=k=>{const i=lower(D.R,k,0,D.R.length);return D.R[i]===k?Math.max(0,Math.min(...entriesAt(i).map(e=>e.c-deckBonus(e)))):-1};
 const JALOW=5500;
 function jaSlip(raw,r,near,opt){
-  const s=raw.toLowerCase(),n=s.length;if(opt.pure||n<2||n>70||!/^[a-z-]+$/.test(s))return r;
+  const s=raw.toLowerCase(),n=s.length;if(opt.pure||r.en||n<2||n>70||!/^[a-z-]+$/.test(s))return r;
   const {base,l}=slips(s,near,jaSeg,n>6?3:n>4?2:1),K=520,add=[],rem=D.raw.has(s),lit=!rem&&(literal(raw,s)||D.enSet?.has(s)),go=!rem&&!lit;
   if(go&&!r.ok&&base.d)for(const v of l.filter(v=>v.g.d<base.d).slice(0,n>14?2:4)){const x=jaConvert(v.s);if(!x.ok)continue;add.push({f:x.f+K*v.e,v,c:x.c.filter(c=>c.q===v.s.length&&!/more|part/.test(c.tag)).slice(0,2)})}
   const own=base.d||base.pt?-1:kbest(r.kana),W=[];
@@ -1211,8 +1260,8 @@ const sampleWords=(lv,n)=>shuf(D.deck.filter(d=>d.lv===lv&&!d.w.includes('〜'))
 
 /* ---------- 对外接口 ---------- */
 const API={
-  ja:(raw,opt)=>{const r=jaSlip(raw,jaConvert(raw,opt),opt&&opt.near,opt&&opt.noslip?{pure:1}:opt||{});r.c=r.c.map(c=>({...c,ruby:c.seg.flatMap(g=>align(g.s,g.r)).map(x=>x.slice(0,2))}));return r},
-  zh:(raw,o)=>{const m=o&&o.m;return m==='wb'||m==='sk'?codeOf(m,raw):m==='sp'?spConvert(raw):m==='9'?t9(raw):o&&o.noslip?zhConvert(raw):zhSlip(raw,zhConvert(raw),o&&o.near)},hand,hasCode:k=>!!CT[k],
+  ja:(raw,opt)=>{const r=jaSlip(raw,jaConvert(raw,opt),opt&&opt.near,opt&&opt.noslip?{pure:1}:opt||{});if(!(opt&&opt.pure))enMore(raw,r,'ja');r.c=r.c.map(c=>({...c,ruby:c.seg.flatMap(g=>align(g.s,g.r)).map(x=>x.slice(0,2))}));return r},
+  zh:(raw,o)=>{const m=o&&o.m;return m==='wb'||m==='sk'?codeOf(m,raw):m==='sp'?enSp(raw,spConvert(raw)):m==='9'?t9(raw):enMore(raw,o&&o.noslip?zhConvert(raw):zhSlip(raw,zhConvert(raw),o&&o.near),'zh')},hand,hasCode:k=>!!CT[k],
   loadCode:async k=>{if(!CT[k])loadCode(k,await getText(k+'.txt'));return true},en:enConvert,enWords,enCheck,enNext,zhToEn,
   words:(seg)=>words(seg),analyze,cut,zhToJa,zhWords,detail,quiz,search,sampleWords,book,
   brief:k=>{if(k.startsWith('e:'))return enInfo(k.slice(2));const d=byKey(k);if(!d)return null;const e=!d.x&&D.exs?D.exs[d.id][1][0]:null;return{...info(d),face:[d.w,...d.alt].find(x=>[...x].some(isKanji))||d.w,ex:e||null}},kana:s=>plainKana(s),
@@ -1225,6 +1274,7 @@ let getText=async f=>{const r=await fetch('data/'+f);if(!r.ok)throw new Error(f+
 async function boot(get,step){
   const [conn,lex,kanji,deck]=await Promise.all([get('conn.json'),get('lex.txt'),get('kanji.txt'),get('deck.json')]);
   try{loadLm(await get('lm.txt'))}catch(e){}
+  try{loadMx(await get('mx.txt'))}catch(e){}
   loadLex(lex,conn);loadKanji(kanji);loadDeck(deck);step('ja');
   D.mean=await get('mean.txt');buildMix();buildZ2J();step('mix');
   loadZh(...await Promise.all([get('zh.txt'),get('zh2.txt'),get('zhq.txt')]));step('zh');

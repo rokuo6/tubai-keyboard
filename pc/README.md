@@ -1,6 +1,6 @@
 # 兔白日语键盘　电脑版（Windows）
 
-试用中，还没有正式的下载链接。
+**[点这里下载 tubai-pc.zip](https://github.com/rokuo6/tubai-keyboard/raw/gh-pages/download/tubai-pc.zip)**　试用中，遇到问题请告诉我。
 
 Windows 8.1 以上，20 MB。打日语，但按键照中文输入法的习惯：一打字候选就出来，直接按数字选。
 
