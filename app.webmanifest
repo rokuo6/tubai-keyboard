@@ -1,0 +1,23 @@
+{
+ "name": "兔白日语键盘",
+ "short_name": "兔白日语键盘",
+ "description": "打字顺便学日语。不会读的汉字打中文拼音就出来，上面标着读音。网页版不用安装，打开就能试。",
+ "lang": "zh-CN",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#ffffff",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

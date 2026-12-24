@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>兔白日语键盘</title>
+<meta name="description" content="打字顺便学日语。不会读的汉字打中文拼音就出来，上面标着读音。网页版不用安装，打开就能试。">
+<meta property="og:title" content="兔白日语键盘">
+<meta property="og:description" content="打字顺便学日语。不会读的汉字打中文拼音就出来，上面标着读音。网页版不用安装，打开就能试。">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="apple-mobile-web-app-title" content="兔白日语键盘">
+<meta name="theme-color" content="#ffffff">
+<script>window.TUBAI_WEB=1</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<link rel="stylesheet" href="style.css">
+<script>if(/[?&]ime\b/.test(location.search))document.documentElement.classList.add('ime')</script>
+</head>
+<body>
+<div id="app">
+  <main id="main">
+    <section class="page" id="p-learn"></section>
+    <section class="page" id="p-type" hidden></section>
+    <section class="page" id="p-grammar" hidden></section>
+    <section class="page" id="p-words" hidden></section>
+    <section class="page" id="p-me" hidden></section>
+  </main>
+  <div id="kb" hidden><div id="aibox" hidden></div><div class="kin"></div></div>
+  <nav id="nav" aria-label="主导航">
+    <button data-tab="learn">学习</button><button data-tab="type">打字</button><button data-tab="grammar">语法</button><button data-tab="words">生词本</button><button data-tab="me">我的</button>
+  </nav>
+  <div id="toast" role="status" hidden></div>
+  <div id="boot"><div class="bobox"><p id="bootmsg">兔白日语键盘</p><div class="line"><i id="bootbar" style="width:2%"></i></div><p class="sm" id="bootpct">正在载入</p></div></div>
+</div>
+<script src="store.js"></script>
+<script src="voice.js"></script>
+<script src="app.js"></script>
+<script src="kb.js"></script>
+<script src="calc.js"></script>
+<script src="ai.js"></script>
+<script src="learn.js"></script>
+<script src="tour.js"></script>
+</body>
+</html>
