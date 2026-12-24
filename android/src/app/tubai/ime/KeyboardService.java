@@ -99,7 +99,12 @@ public class KeyboardService extends InputMethodService {
         alive = true;
         final Page p = page = new Page(this, true, host);
         p.onDead = new Runnable() { @Override public void run() { main.post(new Runnable() { @Override public void run() { if (p == page && alive) dead(); } }); } };
-        p.onTouch = new Runnable() { @Override public void run() { poke(); } };
+        downs = bad = 0;
+        p.onTouch = new Runnable() { @Override public void run() {
+            poke();
+            /* 过一会儿看看这一下页面收到没有、画出来没有 */
+            if (ready) main.postDelayed(new Runnable() { @Override public void run() { if (p == page && ready) { downs++; look(); } } }, 400L * slow);
+        } };
         /* 载入好以前不露出来。不然软件的载入画面会铺满整个屏幕，盖住别人的 App */
         p.setAlpha(0);
         host.page = p;
@@ -142,7 +147,9 @@ public class KeyboardService extends InputMethodService {
     /** 碰到键盘、键盘弹出来的时候，问页面一声。几秒都不回答，就是卡死了 */
     private boolean asking;
     private void poke() {
-        if (!ready || asking) return;
+        if (!ready) return;
+        if (bad == 0) { main.removeCallbacks(lookAgain); main.postDelayed(lookAgain, 400L * slow); }
+        if (asking) return;
         asking = true;
         final Page p = page;
         p.evaluateJavascript("1", new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String v) {
@@ -159,6 +166,26 @@ public class KeyboardService extends InputMethodService {
         Diary.add(KeyboardService.this, "键盘页面没有反应，重开了");
         restart();
     } };
+    /** 页面活着，但是不画、收不到手指：先叫醒，叫了几次都不行才重开。
+        downs：手指按了几下；bad：连着几次不对 */
+    private int downs, bad;
+    private final Runnable lookAgain = new Runnable() { @Override public void run() { look(); } };
+    private void look() {
+        main.removeCallbacks(lookAgain);
+        if (!ready || !shown || box == null || box.getWindowVisibility() != View.VISIBLE) return;
+        final Page p = page;
+        p.evaluateJavascript("typeof IME===\"object\"&&IME?IME.look(" + downs + "):0", new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String v) {
+            if (p != page || !ready || !shown) return;
+            if (!"1".equals(v) && !"2".equals(v) && !"3".equals(v)) { bad = 0; return; }
+            if (++bad == 1) Diary.add(KeyboardService.this, "键盘弹出来了，但页面" + ("1".equals(v) ? "以为自己还藏着" : "2".equals(v) ? "没有在画" : "没收到手指") + "，叫醒了");
+            if (bad > 4 && downs > 0) { bad = 0; Diary.add(KeyboardService.this, "叫不醒，重开了"); restart(); return; }
+            if (bad > 4) return;
+            /* 叫过一次还不行：先真的藏一下再露出来 */
+            if (bad > 1) box.dispatchWindowVisibilityChanged(View.GONE);
+            main.postDelayed(new Runnable() { @Override public void run() { if (shown) wake(); } }, bad > 1 ? 60 : 0);
+            main.postDelayed(lookAgain, 400L * slow);
+        } });
+    }
     private void restart() {
         final Page p = page;
         /* 老一点的安卓关不掉卡死的页面，就把自己整个关掉，系统会马上再打开键盘 */
@@ -236,7 +263,8 @@ public class KeyboardService extends InputMethodService {
     }
     @Override public void onComputeInsets(Insets o) {
         super.onComputeInsets(o);
-        if (box == null || box.getHeight() == 0 || !isInputViewShown()) return;
+        /* 收起来以后也照样报平时的高度。不报的话，系统会当成键盘占满整屏：再弹出来的时候，后面的 App 会先被挤没、白一下 */
+        if (box == null || box.getHeight() == 0 || box.getParent() instanceof View && ((View) box.getParent()).getVisibility() != View.VISIBLE) return;
         /* 页面还没报来高度的时候，按上次的算。不然键盘会点不到 */
         int css = kbCss, base = baseCss;
         if (!ready || css <= 0) css = base = lastH();
@@ -268,10 +296,16 @@ public class KeyboardService extends InputMethodService {
         shown = true;
         selS = e.initialSelStart;
         selE = e.initialSelEnd;
+        wake();
         if (!alive) remake.run();
         else if (ready) { page.onResume(); begin(e, again); poke(); }
         holdOn();
     }
+    @Override public void onWindowShown() { super.onWindowShown(); wake(); }
+    /** 系统收起键盘的时候，先手动告诉页面「你看不见了」，窗口过半秒左右才真的藏起来。
+        这中间又点了输入框的话，窗口从来没有藏过，系统就不会再说「你又看得见了」。
+        页面一直以为自己藏着，收到了手指也不画，看起来就是怎么按都没反应。所以每次弹出来都自己说一声 */
+    private void wake() { if (box != null) box.dispatchWindowVisibilityChanged(View.VISIBLE); }
     private void begin(EditorInfo e, boolean again) {
         int cls = e.inputType & InputType.TYPE_MASK_CLASS, var = e.inputType & InputType.TYPE_MASK_VARIATION;
         String kind = "text";
@@ -351,7 +385,9 @@ public class KeyboardService extends InputMethodService {
     @Override public void onFinishInputView(boolean fin) {
         super.onFinishInputView(fin);
         shown = false;
+        bad = 0;
         main.removeCallbacks(sync);
+        main.removeCallbacks(lookAgain);
         if (ready) page.js("IME.stop()");
     }
 

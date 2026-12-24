@@ -46,6 +46,10 @@ const IME=(()=>{
   /* 横过来的时候地方小：键矮一点，不显示释义条 */
   function fit(){const low=innerHeight<440,on=CFGX.kh!==undefined;if(low===on)return;if(low)Object.assign(CFGX,{kh:30,strip:false,small:false});else for(const k of['kh','strip','small'])delete CFGX[k];KB.refresh()}
   addEventListener('resize',fit);
+  /* 安卓那边隔一会儿来问：1 以为自己藏着，2 收到了手指但没有画，3 手指按了 n 下、这里没收到那么多，0 都好 */
+  let dn=0,fr=0,dAt=0,lost=0;
+  addEventListener('pointerdown',e=>{if(!e.isPrimary)return;if(fr===dn)dAt=performance.now();const n=++dn;requestAnimationFrame(()=>{fr=Math.max(fr,n)})},true);
+  const look=n=>{if(document.hidden)return 1;if(fr<dn&&performance.now()-dAt>350)return 2;if(n-lost>dn){lost=n-dn;return 3}return 0};
   /* 告诉安卓键盘现在多高：上面透明的地方点得到后面的 App */
   /* 问 AI 的框很高，盖在后面的 App 上面就行，不去挤它；所以另外报一个平时的高度 */
   let hh=-1,base=0;const tell=()=>{const h=kb.hidden?0:Math.round(kb.getBoundingClientRect().height),b=$('#aibox').hidden?h:Math.min(h,base||h);if(h!==hh||b!==base){hh=h;base=b;document.documentElement.style.setProperty('--kbh',h+'px');H.height(h,b)}};
@@ -56,5 +60,5 @@ const IME=(()=>{
     Eng.stage('mix').then(()=>{Tour.feedEngine();if(cfg('emo'))setTimeout(()=>KB.loadEmo(),1500);KB.refresh();/* 前面打的先用小词典转的，现在重新转一遍 */KB.again()});
     H.ready();
   }
-  return{start,sync,stop,boot,clip:t=>KB.addClip(t),box:R};
+  return{start,sync,stop,boot,look,clip:t=>KB.addClip(t),box:R};
 })();

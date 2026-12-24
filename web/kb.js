@@ -134,8 +134,14 @@ const KB=(()=>{
   /* 猜「按偏了」要多算一会儿。算得快就一次出齐；手机慢（slMs 大）就先出平常的候选，手停一下再补上 */
   let slMs=0,flight=null,slT=0;
   const fly=async f=>{const t=performance.now();const p=f();flight=p.catch(()=>{});const me=flight;try{return await p}finally{if(flight===me)flight=null;fly.ms=performance.now()-t}};
+  /* 词典一时没有回音（在重开，或者手机正忙）：打的字母先亮出来，不能让人觉得按了没反应 */
+  let lateT=0;
+  const soon=(my,k)=>{lateT=setTimeout(()=>{
+    if(my!==no||!raw||raw===INK)return;if(lpS&&lpS.b)return soon(my,k);
+    const one=[{t:raw,q:raw.length,seg:[],tag:'raw'}];
+    if(k)res={pre:raw,x:one,wait:1};else{res=res&&res.x&&res.x.length?{...res,pre:raw}:{pre:raw,x:one};soon(my,1)}drawTop()},k?1250:250)};
   async function update(){
-    clearTimeout(slT);const my=++no;if(panel&&panel!=='cand'&&raw)panel='';
+    clearTimeout(slT);clearTimeout(lateT);const my=++no;if(panel&&panel!=='cand'&&raw)panel='';
     if(raw)nxt=[];
     if(!raw){res=null;if(panel==='cand')panel='';drawTop();if(panel===''&&!$('.keys',el))drawBody();emit('raw','');return}
     const L=lang,nd=raw===INK?'mix':{zh:'zh',ja:'ja',en:'all'}[L];if((L==='zh'||ime||raw===INK)&&!Eng.ready(nd)){res=raw===INK?{pre:'',x:[],wait:1}:{pre:raw,x:[{t:raw,q:raw.length,seg:[],tag:'raw'}],wait:1};drawTop();
@@ -143,6 +149,7 @@ const KB=(()=>{
       await Eng.stage(nd);if(my!==no)return}
     const M=mode(),wb=L==='zh'&&M==='wb';if(L==='zh'&&(wb||M==='sk')&&!await codeReady(M))return;if(my!==no)return;
     /* 打得比算得快：等手上这个算完，中间过时的就不算了 */
+    soon(my,0);
     while(flight){await flight;if(my!==no)return}
     const near=slipOn()?tapsOf().map(a=>a&&a.l):null,two=near&&slMs>45,o=quiz?{pure:1}:L==='zh'?{m:M}:{};
     let r;try{r=raw===INK?await read():await fly(()=>eng(L,wb?raw.slice(0,4):raw,quiz?o:near&&!two?{...o,near}:{...o,noslip:1}));if(near&&!two&&raw!==INK&&raw.length>3)slMs=slMs*.8+fly.ms*.2}catch(e){r={pre:raw,c:raw===INK?[]:[{t:raw,q:raw.length,seg:[]}]}}
@@ -151,7 +158,7 @@ const KB=(()=>{
     await fill(r);
     async function fill(r){
     /* 手指正按在候选上，先别换掉它，不然这一下就点空了 */
-    while(lpS&&lpS.b){await new Promise(f=>setTimeout(f,40));if(my!==no)return}
+    clearTimeout(lateT);while(lpS&&lpS.b){await new Promise(f=>setTimeout(f,40));if(my!==no)return}
     const x=r.c.slice();
     /* 五笔：第五码把前一个字顶上去；四码只有一个字就直接上 */
     if(wb&&(raw.length>4||r.uniq&&raw.length===4)){res={pre:raw,x:x.slice(0,1).map(c=>({...c,q:4}))};if(x.length&&(raw.length>4||r.uniq))return choose(0);raw=raw.slice(4);return update()}
