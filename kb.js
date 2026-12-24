@@ -135,7 +135,7 @@ const KB=(()=>{
   let slMs=0,flight=null,slT=0;
   const fly=async f=>{const t=performance.now();const p=f();flight=p.catch(()=>{});const me=flight;try{return await p}finally{if(flight===me)flight=null;fly.ms=performance.now()-t}};
   /* 词典一时没有回音（在重开，或者手机正忙）：打的字母先亮出来，不能让人觉得按了没反应 */
-  let lateT=0;
+  let lateT=0,topRaw='';
   const soon=(my,k)=>{lateT=setTimeout(()=>{
     if(my!==no||!raw||raw===INK)return;if(lpS&&lpS.b)return soon(my,k);
     const one=[{t:raw,q:raw.length,seg:[],tag:'raw'}];
@@ -167,8 +167,8 @@ const KB=(()=>{
       if(cfg('emo')&&emoIdx&&x[0]){const e=emoIdx.get(x[0].t)||(r.kana&&r.kana.length>1&&emoIdx.get(r.kana));if(e)x.splice(Math.min(3,x.length),0,{t:e,q:raw.length,x:'emoji',seg:[]})}
     }
     res={pre:r.pre,kana:r.kana,full:r.full,x,rd:quiz?[]:r.rd,old:r.old};drawTop();
-    if(panel==='cand'){const g=$('.grid',el);if(g)g.innerHTML=candH(0)}else if(!$('.keys',el))drawBody();
-    emit('raw',raw);
+    if(panel==='cand'){const g=$('.grid',el);if(g){g.innerHTML=candH(0);/* 换了一批词，从最上面看起 */if(topRaw!==raw)g.scrollTop=0}}else if(!$('.keys',el))drawBody();
+    topRaw=raw;emit('raw',raw);
     if(quiz||!cfg('strip'))return;
     if(raw===INK)inkL=x[0]&&x[0].L||'';clearTimeout(zhT);zhT=setTimeout(()=>stripFor(x[0],my),L==='ja'?0:90);
     }
