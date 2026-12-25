@@ -6,7 +6,7 @@ set -euo pipefail
 R8=$1; LIB=$2; RES=$3; KS=$4; OUT=$5; WEB=${6:-$(dirname "$0")/../web}
 WEB=$(cd "$WEB" && pwd); cd "$(dirname "$0")"; B=$(mktemp -d "${TMPDIR:-/tmp}/tubai-build.XXXXXX")
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
-VC=${VERSION_CODE:-1}; VN=${VERSION_NAME:-1.0}
+VC=${VERSION_CODE:-6}; VN=${VERSION_NAME:-1.5}  # 现在是 1.5。出新版时两个都要加
 aapt2 compile --dir res -o "$B/res.zip"
 mkdir -p "$B/assets/web" "$B/gen" "$B/cls" "$B/dex"
 cp -rl "$WEB/." "$B/assets/web/" 2>/dev/null || cp -r "$WEB/." "$B/assets/web/"
